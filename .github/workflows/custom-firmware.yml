@@ -3,6 +3,12 @@ on:
   push:
     branches: [custom-firmware]
   workflow_dispatch:
+    inputs:
+      test_jobs:
+        description: Test workers (benchmark 2 versus 4)
+        type: choice
+        options: ['2', '4']
+        default: '2'
 permissions:
   contents: read
 jobs:
@@ -18,6 +24,11 @@ jobs:
           brew install uv squashfs llvm lld ffmpeg
           echo "LLVM_BIN=$(brew --prefix llvm)/bin" >> "$GITHUB_ENV"
           echo "LLD_BIN=$(brew --prefix lld)/bin" >> "$GITHUB_ENV"
+      - name: Restore uv dependency cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
       - name: Python environment
         run: make setup
       - name: Custom regression tests
@@ -40,7 +51,9 @@ jobs:
           uv run --locked python -I tools/mod_wpa.py --fetch
           make doctor
       - name: Build and run full development tests
-        run: make dev FRESH=1 PERF=1 JOBS=2
+        env:
+          TEST_JOBS: ${{ inputs.test_jobs || '2' }}
+        run: time make dev FRESH=1 PERF=1 JOBS="$TEST_JOBS"
       - name: Verify and stage package
         run: |
           uv run --locked python -I tools/fwtool.py verify out/dev/latest/update.bin
