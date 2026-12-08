@@ -14,7 +14,7 @@
  *             zero the query is applied. The same timer then loads covers, one per tick, and ends when there is nothing left.
  *   matching  the query is folded (case, Latin diacritics, hiragana / katakana, half / full width) and split at spaces into at most SE_TERMS terms; a record matches when every term is a substring of
  *             its folded key (song: title, artist, album; album: album, artist; artist and playlist: the name), in any order. The matches of each type are kept in library order with their quality
- *             (0 the name is the whole query, 1 it starts with the first term, 2 otherwise). A query that extends the previous one (its folding starts with it) can only match what matched
+ *             (exact name, contiguous phrase at the start / inside the name, then loose term matches). A query that extends the previous one (its folding starts with it) can only match what matched
  *             before, so only those are tested; anything else scans the library. se_key builds one key per record; a record with Chinese characters has a second, the initials of the characters' readings (the engine's dictionary, held open for the page's life), tested the same way.
  *   rows      Top Results: the best quality first, in each quality artists, albums, playlists, songs, SE_CAP_TOP rows; a type chip: that type's matches, best quality first, up to its cap.
  *   touch     a tap on a row: an artist opens Cover Flow (coverflow_artist), an album our album page (cc_open_album), a playlist our Songs page, a song plays the library in its order from it.
@@ -45,6 +45,7 @@
 #include "picker.h"
 #include "artistphoto.h"
 
+#define SE_TIERS 5 /* exact, prefix phrase, inner phrase, loose prefix, loose terms */
 #define SE_TERMS 8 /* terms taken from the query (the rest are ignored) */
 #define SE_QMAX 64 /* the keyboard's 63 bytes and the NUL */
 #define SE_KEY 160 /* code points of a record's key (a longer one is cut) */
@@ -278,6 +279,8 @@ static unsigned se_voice(unsigned h, unsigned mark) {
 static unsigned se_cp(unsigned c, unsigned *o) {
     unsigned i;
     o[0] = c;
+    /* Ignore apostrophes on both sides of the comparison, not in displayed titles. */
+    if (c == 0x27 || c == 0x2018 || c == 0x2019 || c == 0x201b || c == 0x02bc || c == 0xff07) return 0;
     if (c < 0x80) {
         o[0] = c >= 'A' && c <= 'Z' ? c + 32 : c <= ' ' ? ' ' : c;
         return 1;
@@ -407,6 +410,25 @@ static int se_find(const unsigned *key, unsigned n, const unsigned *t, unsigned 
     return -1;
 }
 
+/* Folder names use the same folding, but do not borrow the library search's query state. */
+int search_folder_match(const char *name, const char *query) {
+    unsigned key[SE_KEY + 2], q[SE_QMAX + 2], n, m, i = 0, start, terms = 0;
+    int seen = se.seen;
+    n = se_fold(name, key, SE_KEY);
+    m = se_fold(query, q, SE_QMAX);
+    se.seen = seen;
+    while (i < m) {
+        while (i < m && q[i] == ' ') ++i;
+        start = i;
+        while (i < m && q[i] != ' ') ++i;
+        if (i > start) {
+            ++terms;
+            if (se_find(key, n, q + start, i - start) < 0) return 0;
+        }
+    }
+    return terms != 0;
+}
+
 /* The query as terms: the folded text split at spaces. */
 static void se_set_query(const char *text) {
     unsigned n, i = 0, s;
@@ -439,8 +461,31 @@ static int se_exact(const unsigned *key, unsigned pn) {
     return k == pn;
 }
 
-/* Does the key (n code points, its first field pn long) hold every term? -1 no; else the quality: 0 the first field is the whole query, 1 the key starts with the first term (a title that
- * begins with what was typed), 2 otherwise. A record's initials key (SE_MASK entries) is one more call of this on its own array (se_search), the better quality of the two kept. */
+/* A contiguous phrase in the first field only. The first and last term may be partial words;
+ * spaces between terms must match one or more spaces in the title. Try every occurrence of the first term. */
+static int se_phrase(const unsigned *key, unsigned pn) {
+    unsigned start = 0;
+    int pos, t;
+    while (start < pn) {
+        unsigned at, end;
+        pos = se_find(key + start, pn - start, se.q + se.toff[0], se.tlen[0]);
+        if (pos < 0) break;
+        at = start + (unsigned)pos;
+        end = at + se.tlen[0];
+        for (t = 1; t < se.nterms; ++t) {
+            if (end >= pn || key[end] != ' ') break;
+            while (end < pn && key[end] == ' ') ++end;
+            if (se.tlen[t] > pn - end || se_find(key + end, se.tlen[t], se.q + se.toff[t], se.tlen[t]) != 0) break;
+            end += se.tlen[t];
+        }
+        if (t == se.nterms) return at == 0 ? 1 : 2;
+        start = at + 1;
+    }
+    return -1;
+}
+
+/* Keep the existing AND match across fields, but promote contiguous multi-term phrases in the name.
+ * Single-term ranking is unchanged (exact, prefix, other). Initials keys are tested the same way. */
 static int se_test(const unsigned *key, unsigned n, unsigned pn) {
     int t, pos, prefix = 0;
     if (!se.nterms) return -1;
@@ -449,8 +494,11 @@ static int se_test(const unsigned *key, unsigned n, unsigned pn) {
         if (pos < 0) return -1;
         if (t == 0 && pos == 0) prefix = 1;
     }
-    if (!prefix) return 2;
-    return se_exact(key, pn) ? 0 : 1;
+    if (prefix && se_exact(key, pn)) return 0;
+    if (se.nterms == 1) return prefix ? 1 : 2;
+    pos = se_phrase(key, pn);
+    if (pos >= 0) return pos;
+    return prefix ? 3 : 4;
 }
 
 /* The key of a record of a kind: its fields in order, folded (with py: the characters with readings as their initials); *pn the length of the first one (the name). The title of a song falls
@@ -658,7 +706,7 @@ static void se_search(void) {
             tier = se_test(key, kn, pn);
             if (se.py && se.seen &&
                 (tier < 0 ||
-                 tier ==
+                 tier >=
                      2)) { /* a record with Chinese characters: its initials can only improve a match that is not a prefix (an initials match is never exact) */
                 int t2;
                 kn = se_key(rec, k, key2, &pn, 1);
@@ -709,13 +757,13 @@ static void se_build(void) {
     se.nrows = 0;
     se.press = se.down = 0;
     if (se.chip == CH_TOP) {
-        for (t = 0; t < 3; ++t)
+        for (t = 0; t < SE_TIERS; ++t)
             for (o = 0; o < SE_KINDS; ++o)
                 for (j = 0, k = se_top_order[o]; j < se.nc[k] && se.nrows < SE_CAP_TOP; ++j)
                     if (se.sc[k][j] == t) se_add(k, se.cand[k][j]);
     } else {
         k = se_chip_kind[se.chip], cap = (int)se_cap[k];
-        for (t = 0; t < 3; ++t)
+        for (t = 0; t < SE_TIERS; ++t)
             for (j = 0; j < se.nc[k] && se.nrows < cap; ++j)
                 if (se.sc[k][j] == t) se_add(k, se.cand[k][j]);
     }

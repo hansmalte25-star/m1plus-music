@@ -196,7 +196,7 @@ def fold_tests(ctx):
         ('Café Müller', 'cafe muller'),                               # NFD: the combining marks go
         ('ЁЛКА Йод', 'елка йод'), ('ΑΘΗΝΑ Άλφα', 'αθηνα αλφα'),                     # Cyrillic and Greek lower case; ё is е
         ('ＡＢＣ１２３ ａｂｃ', 'abc123 abc'), ('a　b c\td', 'a b c d'),      # full-width Latin, every kind of space
-        ('Don’t “Stop”', 'don\'t "stop"'), ('A–B', 'a-b'),
+        ('Don’t “Stop”', 'dont "stop"'), ("Don't let me down", 'dont let me down'), ('Donʼt', 'dont'), ('Don＇t', 'dont'), ('A–B', 'a-b'),
         ('周杰伦 Jay', '周杰伦 jay'), ('Café del Mar', 'cafe del mar'), ('', ''),
         ('カタカナ', 'かたかな'), ('ひらがな', 'ひらがな'), ('ｶﾀｶﾅ', 'かたかな'), ('ｱｲｳｴｵｦﾝ', 'あいうえおをん'), ('ｧｨｩｪｫｬｭｮｯ', 'ぁぃぅぇぉゃゅょっ'),
         ('ｶﾞｷﾞｸﾞ', 'がぎぐ'), ('ﾊﾟﾋﾟ ﾊﾞ', 'ぱぴ ば'), ('ｳﾞ', 'ゔ'), ('ヴァイオリン', 'ゔぁいおりん'), ('ガ ヅ', 'が づ'), ('ハ゜', 'ぱ'),
@@ -263,6 +263,24 @@ def query_tests(ctx):
     expect(found('unknown')[1] == [] and found('unknown')[2] == [], 'the "Unknown Artist" and "Unknown Album" rows (id -1) are never results')
     expect(found('a' * 63)[0] == [], 'the longest query')
     expect(found('miles davis kind of blue what so what')[0] == ['So What'], 'eight terms are used')
+
+
+def phrase_tests(ctx):
+    """A middle-of-title phrase must survive the 30/200 result caps even with many loose matches."""
+    expect = ctx.expect
+    title = 'Shine On You Crazy Diamond'
+    songs = [(f'Every Crazy You On {i}', 'Other', 'Album') for i in range(240)] + [(title, 'Pink Floyd', 'Wish You Were Here')]
+    m = opened(songs)
+    for q in ('e', 'e on', 'e on you', 'e on you c', '  E   ON YOU C  '):
+        typed(m, q)
+    chip(m, CH_TOP)
+    expect(titles(m)[0] == title, 'the contiguous title fragment ranks ahead of loose term hits in Top Results')
+    chip(m, CH_SONGS)
+    expect(titles(m)[0] == title and len(titles(m)) == D['SE_CAP_SONGS'], 'the title fragment survives the Songs cap')
+    typed(m, 'e on you zzz')
+    expect(titles(m) == [], 'all terms still have to match')
+    typed(m, 'ine on you cra')
+    expect(titles(m) == [title], 'deleting and replacing the query still finds the substring')
 
 
 def rank_tests(ctx):
@@ -1663,4 +1681,4 @@ def fav_star_tests(ctx):
     expect(nq(m) == 0, 'a source\'s songs never read the set')
 
 
-SECTIONS = [recent_tests, fold_tests, query_tests, pinyin_tests, rank_tests, incremental_tests, page_tests, chips_tests, scope_tests, chip_cover_tests, live_tests, tap_tests, perf_tests, loader_tests, entry_tests, return_tests, embed_tests, asset_tests, src_tests, split_tests, hold_tests, fav_star_tests]   # tools/check.py runs each as its own task
+SECTIONS = [recent_tests, fold_tests, query_tests, phrase_tests, pinyin_tests, rank_tests, incremental_tests, page_tests, chips_tests, scope_tests, chip_cover_tests, live_tests, tap_tests, perf_tests, loader_tests, entry_tests, return_tests, embed_tests, asset_tests, src_tests, split_tests, hold_tests, fav_star_tests]   # tools/check.py runs each as its own task

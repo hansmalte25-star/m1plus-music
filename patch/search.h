@@ -97,3 +97,6 @@ void search_titles_hold(void);
 int search_titles_hanzi(const char *title);
 int search_titles_query(const char *text);
 int search_titles_match(const char *title);
+
+/* All non-empty folded query terms must occur in a folder name. */
+int search_folder_match(const char *name, const char *query);

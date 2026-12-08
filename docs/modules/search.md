@@ -93,7 +93,7 @@ Everything works on code points; the query and each record are folded the same w
   give `ae oe th ij`. NFD marks are dropped.
 - Kana: katakana becomes hiragana; half-width katakana is composed with its dakuten. A dakuten
   stays a distinction (`か` is not `が`).
-- Full-width Latin and digits become ASCII; all spaces `' '`; typographic quotes and dashes ASCII.
+- Full-width Latin and digits become ASCII; all spaces `' '`; typographic double quotes and dashes ASCII. Apostrophes (straight, curly, modifier and full-width) are ignored on both sides of the local search. Original names remain unchanged.
 
 The query splits at spaces into at most 8 terms. A record matches when every term is a substring of
 its key: the folded fields joined by a space, so a term cannot match across two fields. Keys are
@@ -107,8 +107,12 @@ cut at 160 code points.
 
 `Unknown Artist` and `Unknown Album` are never results.
 
-**Quality tiers** (`se_test`): 0 when the key's first field is the whole query, 1 when the key
-starts with the first term, 2 otherwise.
+**Quality tiers** (`se_test`): 0 for an exact name, 1 for a contiguous phrase at the start of the name,
+2 for a contiguous phrase anywhere inside the name, 3 for a loose match starting with the first term,
+4 for other loose matches. The old single-term ranking (0/1/2) is unchanged. For example,
+`e on you c` finds `Shine On You Crazy Diamond` ahead of scattered term matches, even when the
+visible results are capped. Partial first and last words, case folding, apostrophe folding and multiple
+spaces work together. Phrase priority never crosses title/artist/album field boundaries.
 
 **Incremental filtering.** Matches are kept per type, in library order, with their quality. A new
 query that starts with the previous one can only match what matched before, so only those are
@@ -116,7 +120,7 @@ tested. Any other query (a deleted letter, a different word) scans the library.
 
 **Pinyin initials.** For records with a character in U+4E00..U+9FFF a second key is built where each
 such character is the set of its readings' initials. The better quality of the two keys is kept.
-It is built only when the first key found nothing or only quality 2, so a Latin title that is the
+It is built only when the first key found nothing or only quality 2 or worse, so a Latin title that is the
 query ranks above 周杰伦, and a library without Chinese costs nothing extra.
 
 - The initials come from the keyboard's pinyin engine ([keyboard](keyboard.md) "Hanzi to pinyin").
