@@ -10,3 +10,7 @@ Pending implementation and regression testing; not a release claim.
 - History tab: reuse improved track long-press menu including multiple selection, queue and playlist actions; do not delete files or clear history as a side effect.
 
 Validate on the existing emulator where possible, and verify hardware-specific behavior on the device. Do not bypass build or package verification.
+
+## Approved playlist visual specification
+
+Reproduce the approved preview 1:1 within native screen constraints. When playlist artwork is disabled, show colorful vinyl placeholders instead of decoding album artwork. Retain playlist names, up to two lines, centered below tiles. Support list and 2/3/4-column layouts; four columns was selected in the preview, not mandated as default. Assign stable colors per playlist. Tile SVG reference: viewBox 0 0 100 100; background rect 100x100 rx=4; centered record circle (50,50) radius 32 fill #171717; concentric grooves radii 15,20,25,29, white stroke opacity 0.14; center label radius 10, #FF45E1 for Daily Mix and #B9A59B otherwise; spindle hole radius 2 fill #171717. Background palette in preview order: #532449, #253F50, #776041, #384D3D, #493040, #303A64, #624332, #343434. Page background #111318, accent #FF45E1. Prefer pre-rendered lightweight assets or cached native drawing. No original cover reads in disabled mode. Validate visual geometry and navigation latency on device.
