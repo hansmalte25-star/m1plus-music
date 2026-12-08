@@ -34,6 +34,12 @@ def pane(width, height, radius, *, pressed=False, top_only=False):
     return result
 
 
+def asset_names():
+    return (['mb_matte', 'mb_matte_down']
+            + [f'matte_sheet{rows}' for rows in range(1, 9)]
+            + [f'vs_matte{rows}' for rows in range(1, 8)])
+
+
 def assets():
     """Native dimensions match the existing mini-player and sheet widgets."""
     result = {
