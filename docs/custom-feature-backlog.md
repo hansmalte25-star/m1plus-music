@@ -20,3 +20,7 @@ Reproduce the approved preview 1:1 within native screen constraints. When playli
 - Songs tab: prioritize first visible text rows and input responsiveness over cover decoding; defer artwork to bounded work batches, load visible rows first, reuse cached covers where safe, cancel stale work on navigation, avoid decoding while scrolling where practical. Preserve song order, selection and playback actions.
 - Home search: prioritize opening keyboard and accepting input; defer expensive index preparation where feasible, reuse valid indexes, invalidate on library changes, cancel stale work, defer result artwork. Preserve existing substring, phrase and apostrophe-independent matching. Do not lose input during initialization.
 - Measure before/after tap-to-first-visible-content and tap-to-interactive latency on cold/warm opens, large libraries and slow SD cards; measure scrolling responsiveness and memory use. No numerical performance claim until measured. Keep UI-thread work bounded; do not assume stock APIs are thread-safe.
+
+### Search latency correction from device observation
+
+Keyboard opens instantly already. Initial typed letters appear about one second late; subsequent typing is instant. Prioritize first-keystroke echo, not keyboard opening. Profile first input callback, index initialization and initial search separately; causes remain unverified. Keep input responsive and preserve all keystrokes during initialization. Measure first-key-to-visible-character latency separately from result latency, on cold and warm opens.
