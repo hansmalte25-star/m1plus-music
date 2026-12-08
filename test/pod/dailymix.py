@@ -17,7 +17,7 @@ Each section (SECTIONS) is a task of its own and shares nothing with the others:
 the sample mix and art files) comes from the fixture functions below (world, fresh, mix_file, art_file, ...), built anew by every section that asks."""
 import collections, os, random, re, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
-import awtk_ui, mod_icons, pod_dailymix as D, pod_mix as X, pod_ui as U
+import awtk_ui, pod_dailymix as D, pod_mix as X, pod_ui as U
 from awtk_text import Ttf, StbText, awtk_width
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -362,6 +362,9 @@ def asset_tests(ctx):
     expect(sec.type == 'view' and (sec.x, sec.y, sec.w, sec.h) == (0, 0, U.SH_W, D.DM_HOME_SEC_H) and sec.get('visible') == 'false' and sec.get('sensitive') == 'false',
            'pod_daily is a 310 x 142 view, hidden and insensitive in the asset')
     expect([c.name for c in sec.children] == ['pod_dm_head', 'pod_dm_card', 'pod_dm_busy', 'pod_dm_playlist', 'pod_dm_play', 'pod_dm_remix', 'pod_dm_title', 'pod_dm_sub'], 'the reference card and three native tiles')
+    head = sec.find('pod_dm_head')
+    expect(head.get('visible') == 'false' and all(head.get(f'style:{state}:text_color') == U.INK_RGB for state in ('normal', 'pressed')),
+           'the retained heading uses section ink in both states while the reference artwork carries the visible heading')
     card = sec.find('pod_dm_card')
     expect((card.x, card.y, card.w, card.h) == (12, D.DM_HOME_TOP, 296, D.DM_HOME_H) and card.get('style:normal:bg_image') == 'dm_home', 'the reference background')
     from PIL import Image
@@ -826,6 +829,8 @@ def touch_tests(ctx):
     expect(('window_open', 'm1plus_dailymix') not in t.calls_all, 'a drag that moves the finger 30 px opens nothing')
     t.gesture([('d', cx, cy, 0), ('a', cx, cy)]); t.gesture([('u', cx, cy, 16)])
     expect(('window_open', 'm1plus_dailymix') not in t.calls_all, 'an aborted press (the list took the drag) opens nothing')
+    t = touch_world(); t.scroll_to(250)  # start the tap with the scroll view at rest
+    cx, cy = t.card_xy(60, 30)
     t.gesture([('d', cx, cy, 0), ('u', cx + 9, cy + 9, 16)])
     expect(('window_open', 'm1plus_dailymix') in t.calls_all, 'a release 9 px away is still a tap')
     dx_, dy_ = t.abs_pos(t.disc)
@@ -833,7 +838,7 @@ def touch_tests(ctx):
            and t.target(dx_ + 44, dy_ + 24 + 40)[-1] != 'pod_dm_play', 'demo\'s own hit test: the Shuffle tile takes its 88 x 49 rectangle, the rest of the card is the card')
     expect(not [c for c in t.calls_all if c[0] == 'navigator_to_with_context' and c[1] == 'allmusic_page'], 'the Songs page (class 0xff13) and the stock playlists are not used any more')
     t = touch_world(); t.click('pod_dm_playlist')
-    expect(('window_open', 'm1plus_dailymix') in t.calls_all, 'Playlist opens the Daily Mix page')
+    expect(('window_open', 'm1plus_dailymix') in t.calls, 'Playlist opens the Daily Mix page')
     # the disc: the mix as the queue, in the mix's order
     qpaths = lambda t_: [t_.read_cstr(t_.word(r + O['REC_PATH'])) for r in t_.played[0]]
     t = touch_world()
@@ -883,11 +888,13 @@ def menu_tests(ctx):
     expect(not mw.up() and mw.y_of(mw.shelf) == rows_h and mw.yoff() == min(300, mw.vh() - 430), 'the switch off (the menu in front again): the section is hidden, the shelf moves up, the list keeps its place (clamped)')
     mw.fs[SET] = b'1\n'; mw.fire(EVT_FG)
     expect(mw.up() and mw.y_of(mw.shelf) == rows_h + D.DM_HOME_SEC_H, 'the switch on again: the section is back')
-    # hit tests: a touch on the section's header or the gap falls to the section; a row above stays reachable
+    # Hit-test the padding above the artwork, its heading, the native button, and the margin separately.
     mw.scroll_to(300); mw.relayout()
     hx, hy = mw.abs_pos(mw.daily)
-    expect(mw.target(160, hy + 25)[-1] == 'pod_daily' and mw.target(20, hy - 20)[-1].startswith('pod_row') and mw.target(160, hy + 100)[-1] == 'pod_dm_card'
-           and mw.target(8, hy + 100)[-1] == 'pod_daily', 'the header and the 12 px margin are dead (the section takes them), the card is the card, the Settings row above is reachable')
+    expect(mw.target(160, hy + D.DM_HOME_TOP - 1)[-1] == 'pod_daily' and mw.target(20, hy - 20)[-1].startswith('pod_row')
+           and mw.target(160, hy + 25)[-1] == 'pod_dm_card' and mw.target(160, hy + 100)[-1] == 'pod_dm_play'
+           and mw.target(D.DM_X - 1, hy + 100)[-1] == 'pod_daily',
+           'the top and left padding belong to the section, the artwork heading belongs to the card, Shuffle takes its tile, and the Settings row above is reachable')
     mw.hide_all()
     expect(mw.target(160, hy + 100)[-1] != 'pod_dm_card' and mw.target(160, hy + 100)[-1] != 'pod_daily', 'hidden: no touch reaches the section or the card')
 
@@ -916,7 +923,8 @@ def preview_tests(ctx):
     import preview_dailymix as P
     s = P.side(WORK)
     card_im = P.card_image(s, tones)
-    expect(card_im.size == (D.DM_W, D.DM_HOME_H) and card_im.getpixel((0, 0))[:3] == (0, 0, 0) and card_im.getpixel((D.DM_W // 2, 2))[:3] != (0, 0, 0), 'the card image: 296 x 126, black corner pixels')
+    expect(card_im.size == (D.DM_W, D.DM_HOME_H) and card_im.getpixel((0, 0))[:3] == (0, 0, 0)
+           and min(card_im.getpixel((80, 22))[:3]) >= 200, 'the 296 x 126 card has a black corner and a bright heading in the reference artwork')
     sec_im = P.section_image(s, tones)
     expect(sec_im.size == (D.DM_W_VIEW, D.DM_HOME_SEC_H) and sec_im.getbbox() is not None, 'the section image')
     page = P.settings_page(s)

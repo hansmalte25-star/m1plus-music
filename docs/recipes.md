@@ -31,7 +31,7 @@ Symbols, not line numbers: `grep -n` for them.
 
 ## Switch row (a persisted on/off setting)
 
-Precedent: Now Playing > Track Position (`git show 2ef3283a`).
+Precedent: Now Playing > Track Position (`git show 288f43b6`).
 
 1. `tools/pod_pages.py`: new `ACT_<X> = <next unused id above the maximum>` with a comment saying
    where it is used. Add it to `SWITCH_ACTIONS` and a `Row('<Label>', ACT_<X>)` to the page's

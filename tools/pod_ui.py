@@ -2850,11 +2850,8 @@ def cache_pill():
     return pill
 
 
-# The Daily Mix section of the menu's Home instance (patch/dailymix.c, docs/modules/dailymix.md; the DM_* numbers are tools/pod_dailymix.py's, patch/offsets.inc has the
-# same): a view the width of the list between the shown rows and the Recently Played shelf, hidden and insensitive until the payload has a mix to show. The header
-# pod_dm_head is the shelf's (a stock hscroll_label, the key "Made for You"); the card pod_dm_card (DM_W x DM_H at DM_X, DM_TOP) paints the art and the text itself
-# (its own EVT_AFTER_PAINT) and takes the taps that open the playlist; the play disc pod_dm_play is a stock button over its corner (a later sibling, so it takes its own
-# touches) whose look is the glass images dm_disc / dm_disc_down; the two hidden labels only carry the title (36 px white) and artists (16 px #EBEBEB) text styles.
+# Home's Daily Mix section sits above Recently Played. Its reference artwork contains the visible heading and subtitle.
+# The card opens the mix, and the three native buttons above it in paint order handle their own taps.
 DM_DISC_IMAGE = 'dm_disc'
 
 
@@ -2864,6 +2861,9 @@ def daily():
     sec = hidden(Widget('view', 0, 0, D.DM_W_VIEW, D.DM_HOME_SEC_H, [('name', 'pod_daily')]))
     styled(sec, STATES, 'bg_color', '#000000')
     head = hidden(Widget('hscroll_label', 0, 0, 1, 1, [('name', 'pod_dm_head')]))
+    # The reference artwork carries the visible heading. Give the retained label
+    # the standard section ink against the black frame in every theme.
+    styled(head, STATES, 'text_color', INK_RGB)
     card = Widget('view', D.DM_X, D.DM_HOME_TOP, D.DM_W, D.DM_HOME_H, [('name', 'pod_dm_card')])
     styled(card, STATES, 'bg_color', '#000000')
     styled(card, STATES, 'bg_image', 'dm_home')

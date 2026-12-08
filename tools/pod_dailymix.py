@@ -51,7 +51,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pod_i18n
 from pod_mix import xorshift32
 LOCALES = pod_i18n.LOCALES
-TEXT = {k: pod_i18n.TEXT[k] for k in pod_i18n.DAILY_KEYS}
+TEXT = pod_i18n.DAILY_MODEL_TEXT | {k: pod_i18n.TEXT[k] for k in pod_i18n.DAILY_KEYS if k not in pod_i18n.DAILY_MODEL_TEXT}
 
 
 def tr(loc, key): return TEXT[key][loc]

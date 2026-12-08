@@ -773,7 +773,10 @@ static int dm_ph_lib(job_t *j) {
             }
         c->fav = ht_slot(&j->fav, c->path, 0) != (unsigned short *)0;
         for (i = 0; i < j->nprevious; ++i)
-            if (j->previous[i] == c->path) { c->previous = 1; break; }
+            if (j->previous[i] == c->path) {
+                c->previous = 1;
+                break;
+            }
         ht_add(&j->art, c->artist, c->plays);
     }
     if (j->pos >= lim) {
@@ -835,7 +838,8 @@ static int dm_best(job_t *j) {
         int known = c->plays || c->rec || c->fav;
         if (c->used || c->ca >= ca || c->cb >= cb || known != (j->npick < j->known_target)) continue;
         if (best < 0 || c->previous < j->c[best].previous ||
-            (c->previous == j->c[best].previous && c->score > j->c[best].score)) best = (int)i;
+            (c->previous == j->c[best].previous && c->score > j->c[best].score))
+            best = (int)i;
     }
     return best;
 }
@@ -1507,14 +1511,16 @@ static void dm_play_at(const char *const *paths, unsigned np, const char *want, 
 static void dm_kick(void);
 
 static int dm_on_playlist(void *ctx, void *e) {
-    (void)ctx; (void)e;
+    (void)ctx;
+    (void)e;
     if (dm.win && dm.shown && dm.fg) dm_open();
     return RET_OK;
 }
 
 static int dm_on_play(void *ctx, void *e) {
     const char *paths[MIX_SONGS];
-    (void)ctx; (void)e;
+    (void)ctx;
+    (void)e;
     if (dm.win && dm.shown && dm.fg) {
         unsigned np = dm_paths(paths);
         dm_play_at(paths, np, (const char *)0, 0, 1);
@@ -1523,7 +1529,8 @@ static int dm_on_play(void *ctx, void *e) {
 }
 
 static int dm_on_remix(void *ctx, void *e) {
-    (void)ctx; (void)e;
+    (void)ctx;
+    (void)e;
     if (!dm.win || !dm.fg || !dm.shown || !dm.on || !m1_card_mounted() || !dailymix_can_regen()) return RET_OK;
     if (!dm.job || dm.job->art_only || !dm.job->manual) dm_regen_req = 1;
     dm_kick();

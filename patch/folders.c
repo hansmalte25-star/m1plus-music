@@ -984,20 +984,36 @@ static int fo_search_tick(const void *unused) {
         }
         name = ent + 11;
         if (!*name || *name == '.' || !strcmp(name, "lost+found") || !strcmp(name, "System Volume Information") ||
-            !strcmp(name, "RECYCLER") || !strcmp(name, "$RECYCLE.BIN") || !strcmp(name, "lockscreenimage")) continue;
+            !strcmp(name, "RECYCLER") || !strcmp(name, "$RECYCLE.BIN") || !strcmp(name, "lockscreenimage"))
+            continue;
         len = (unsigned)strlen(name);
-        if (base + len + 2 > sizeof fsearch.path) { fsearch.partial = 1; continue; }
+        if (base + len + 2 > sizeof fsearch.path) {
+            fsearch.partial = 1;
+            continue;
+        }
         fsearch.path[base] = '/';
         memcpy(fsearch.path + base + 1, name, len + 1);
-        if (!strcmp(fsearch.path, "/mnt/mmc/Android/data") || !fo_search_dir(fsearch.path, (unsigned char)ent[10])) continue;
+        if (!strcmp(fsearch.path, "/mnt/mmc/Android/data") || !fo_search_dir(fsearch.path, (unsigned char)ent[10]))
+            continue;
         if (search_folder_match(name, fo.query)) {
             char *copy = calloc(base + len + 2, 1);
-            if (!copy) { fsearch.partial = 1; fo_search_end(); break; }
+            if (!copy) {
+                fsearch.partial = 1;
+                fo_search_end();
+                break;
+            }
             memcpy(copy, fsearch.path, base + len + 2);
             fsearch.results[fsearch.n++] = copy;
-            if (fsearch.n == FO_SEARCH_MAX) { fsearch.partial = 1; fo_search_end(); break; }
+            if (fsearch.n == FO_SEARCH_MAX) {
+                fsearch.partial = 1;
+                fo_search_end();
+                break;
+            }
         }
-        if (fsearch.depth >= FO_SEARCH_DEPTH) { fsearch.partial = 1; continue; }
+        if (fsearch.depth >= FO_SEARCH_DEPTH) {
+            fsearch.partial = 1;
+            continue;
+        }
         sub = opendir(fsearch.path);
         if (sub) {
             fsearch.dirs[fsearch.depth] = sub;
@@ -1014,12 +1030,25 @@ static int fo_search_tick(const void *unused) {
 static void fo_search_done(const char *text) {
     if (!fo.win || !fo.view || fo_root() || fo_m3u() || fo.select || !text || !*text) return;
     fo_search_clear();
-    if (!so_card()) { pod_toast(TR("msg_nottf")); fo_load(0); return; }
+    if (!so_card()) {
+        pod_toast(TR("msg_nottf"));
+        fo_load(0);
+        return;
+    }
     fsearch.results = calloc(FO_SEARCH_MAX, sizeof(char *));
-    if (!fsearch.results) { pod_toast(TR("Not enough memory")); fo_load(0); return; }
+    if (!fsearch.results) {
+        pod_toast(TR("Not enough memory"));
+        fo_load(0);
+        return;
+    }
     memcpy(fsearch.path, "/mnt/mmc", 9);
     fsearch.dirs[0] = opendir(fsearch.path);
-    if (!fsearch.dirs[0]) { fo_search_clear(); pod_toast(TR("msg_nottf")); fo_load(0); return; }
+    if (!fsearch.dirs[0]) {
+        fo_search_clear();
+        pod_toast(TR("msg_nottf"));
+        fo_load(0);
+        return;
+    }
     fsearch.ends[0] = 8;
     fsearch.depth = 1;
     snprintf(fo.query, sizeof fo.query, "%s", text);
@@ -1036,13 +1065,20 @@ static void fo_search_done(const char *text) {
     fo.title_on = -1;
     fo_search_layout("Searching…");
     fsearch.timer = timer_add(fo_search_tick, (void *)0, FO_SEARCH_MS);
-    if (!fsearch.timer) { fo_search_clear(); fo_load(0); pod_toast(TR("Not enough memory")); }
+    if (!fsearch.timer) {
+        fo_search_clear();
+        fo_load(0);
+        pod_toast(TR("Not enough memory"));
+    }
 }
 
 static void fo_search_pick(unsigned r) {
     char path[PIN_PATH];
     if (r >= fsearch.n) return;
-    if (!so_card()) { pod_toast(TR("msg_nottf")); return; }
+    if (!so_card()) {
+        pod_toast(TR("msg_nottf"));
+        return;
+    }
     snprintf(path, sizeof path, "%s", fsearch.results[r]);
     fo_search_clear();
     folder_enter(-1, 0); /* stock's documented reset to root, then walk each real record */
@@ -1327,7 +1363,10 @@ static int fo_on_move(void *ctx, void *e) {
  * folder in order from it, as an album page's track tap (Shuffle and Repeat one become List play); a playlist file's track keeps the mode, as a playlist's row. */
 static void fo_tap(int r) {
     int rec;
-    if (fo.query[0]) { fo_search_pick((unsigned)r); return; }
+    if (fo.query[0]) {
+        fo_search_pick((unsigned)r);
+        return;
+    }
     rec = fo.vis[r];
     if (fo.select)
         fo_toggle(rec);
@@ -1493,8 +1532,8 @@ static int fo_open_page(void) {
     fo.st_sub = widget_lookup(fo.win, "label_row_sub", 1);
     fo.bar = widget_lookup(fo.win, "sg_bar", 1);
     if (!fo.back || !fo.np || !fo.btn_more || !fo.btn_select || !fo.btn_selall || !fo.btn_play || !fo.btn_shuffle ||
-        !fo.btn_add || !fo.btn_del || !fo.title || !fo.big || !fo.view || !fo.sv || !fo.status || !fo.st_title || !fo.st_sub ||
-        !fo.bar) {
+        !fo.btn_add || !fo.btn_del || !fo.title || !fo.big || !fo.view || !fo.sv || !fo.status || !fo.st_title ||
+        !fo.st_sub || !fo.bar) {
         navigator_back(); /* an asset that is not ours */
         return -2;
     }

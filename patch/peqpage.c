@@ -161,10 +161,15 @@ static double pg_clamp(double v, double lo, double hi) { return v < lo ? lo : v 
 static void pg_render(const peq_graph *g, unsigned *px) {
     static const int grid_x[3] = {58, 141, 224}; /* 100 Hz, 1 kHz, 10 kHz: GR_DECADE * log10(f / 20), rounded */
     float yc[GR_PW];
+    double normal[GR_PW];
     double y0 = GR_PY0 + GR_PH / 2 + 0.5, half = GR_PH / 2.0;
     int x, y, c;
     for (c = 0; c < GR_PW; ++c)
         yc[c] = (float)pg_clamp(y0 - g->db[c] * half / g->range, GR_PY0 + 0.5, GR_PY0 + GR_PH - 0.5);
+    for (c = 0; c < GR_PW; ++c) {
+        double slope = ((c + 1 < GR_PW ? yc[c + 1] : yc[c]) - (c ? yc[c - 1] : yc[c])) / (c && c + 1 < GR_PW ? 2 : 1);
+        normal[c] = __builtin_sqrt(1 + slope * slope);
+    }
     for (y = 0; y < GR_H; ++y)
         for (x = 0; x < GR_W; ++x) {
             double v = GR_GREY_CARD, a = 1;
@@ -185,9 +190,7 @@ static void pg_render(const peq_graph *g, unsigned *px) {
                 ov = pg_clamp((hi < y + 1 ? hi : y + 1) - (lo > y ? lo : y), 0, 1);
                 v += (GR_GREY_INK - v) * 0.14 * ov; /* the faint fill between the curve and 0 dB */
                 {
-                    double s = ((col + 1 < GR_PW ? yc[col + 1] : yc[col]) - (col ? yc[col - 1] : yc[col])) /
-                               (col && col + 1 < GR_PW ? 2 : 1);
-                    double d = (y + 0.5 - yc[col]) / __builtin_sqrt(1 + s * s), cov;
+                    double d = (y + 0.5 - yc[col]) / normal[col], cov;
                     if (d < 0) d = -d;
                     cov = pg_clamp(1.25 - d, 0, 1); /* a 1.5 px line */
                     v += (GR_GREY_INK - v) * cov;

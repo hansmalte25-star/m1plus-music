@@ -4,7 +4,7 @@ at x 311, 21 px right of Now Playing's glyph column 290; a lone Now Playing is a
 (ui, styles, images, strings) and the code-built navbars of the stock pages (their builders' bytes in demo) are byte-identical to main's build V2.1oC, pinned by the
 digests in test/navbars-stock.sha256. What this work adds or changes is named in EXEMPT (our pages, our images, the plain stock album page's ui file, the About
 page's release tag)."""
-import glob, hashlib, os
+import glob, hashlib, os, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 import awtk_strings, awtk_ui, mod_icons, mod_overlays, pod_i18n, pod_ui
 
@@ -15,6 +15,9 @@ OVERLAY_UI = ('confirminfo_dialog.bin', 'rippercompleted_dialog.bin', 'cardupdat
 OUR_FILES = ('about_page.bin', 'albuminfo_page.bin', 'lyrics.ttf')  # lyrics.ttf: the lyrics' bold face (docs/modules/lyrics.md, a second font file next to default.ttf); the About page (the digest was taken when it carried the release tag; it is stock again, our own About page is m1plus_about) and the plain stock album page (its ui file: the navbar's y, as allmusic_page's)
 # the code-built stock navbars: (first, last + 1) of the builders' bytes in demo (the albuminfo navbar builder up to the song-sort button, music_create_tablerow .. the replay-gain set, Folders, Artists/Genres/Composers, stock Playlists)
 BUILDERS = ((0x5285ac, 0x5289d0), (0x52a1f4, 0x52a7f0), (0x534adc, 0x534ec0), (0x538988, 0x538fc0), (0x540df8, 0x541100))
+ROW_LAYOUT_CALLS = (0x52a22c, 0x534ebc)
+BASELINE_ROW_LAYOUT = 0xb557e0  # compact_set_row_layout in the pinned V2.3 navbar build
+CUSTOM_SWATCH = 'default/raw/images/xx/pod_sw7.png'
 
 
 def stock_digests(assets):
@@ -26,7 +29,7 @@ def stock_digests(assets):
         for f in sorted(glob.glob(os.path.join(assets, area, '**', '*'), recursive=True)):
             if not os.path.isfile(f): continue
             rel = os.path.relpath(f, assets); name = os.path.basename(f)
-            if (area.endswith('/ui') and name.startswith('m1plus_')) or name in OUR_FILES or (area.endswith('/ui') and name in OVERLAY_UI) or (name.endswith('.png') and name[:-4] in mod_overlays.NAMES) or (area.endswith('/images') and name.startswith(NEW_IMAGES)): continue
+            if (area.endswith('/ui') and name.startswith('m1plus_')) or name in OUR_FILES or (area.endswith('/ui') and name in OVERLAY_UI) or (name.endswith('.png') and name[:-4] in mod_overlays.NAMES) or (area.endswith('/images') and name.startswith(NEW_IMAGES)) or rel == CUSTOM_SWATCH: continue
             data = open(f, 'rb').read()
             if area.endswith('/strings'):   # the string tables without OUR keys (tools/pod_i18n.py TEXT, which every feature adds to) the other stock keys and their texts only
                 data = awtk_strings.serialize([kv for kv in awtk_strings.parse(data) if kv[0] not in pod_i18n.TEXT])
@@ -35,7 +38,15 @@ def stock_digests(assets):
     return out
 
 
-def builder_digest(demo):
+def builder_digest(demo, expect):
+    # The pinned digest includes two JALs to payload code. Check each relocated instruction
+    # against the linked symbol before hashing the same instruction at the baseline address.
+    demo = bytearray(demo)
+    for address in ROW_LAYOUT_CALLS:
+        off = pod.fileoff(demo, address)
+        actual, = struct.unpack_from('<I', demo, off)
+        expect(actual == pod.jal(PSYMS['compact_set_row_layout'], address), f'{address:#x}: calls the linked row layout function')
+        struct.pack_into('<I', demo, off, pod.jal(BASELINE_ROW_LAYOUT, address))
     h = hashlib.sha256()
     for a, b in BUILDERS: h.update(demo[pod.fileoff(demo, a):pod.fileoff(demo, b - 4) + 4])
     return h.hexdigest()
@@ -51,7 +62,9 @@ def run(ctx):
     want = dict(l.split()[::-1] for l in open(DIGESTS) if l.strip() and not l.startswith('#'))
     got = stock_digests(assets)
     expect(not os.path.exists(os.path.join(assets, 'theme1')), 'stock theme1 is not in the rootfs (tools/mod_space.py; it is safe only with the config_init clamp, tools/themeoff.py)')
-    got['demo-builders'] = builder_digest(built_demo_bytes())
+    expect(open(os.path.join(assets, CUSTOM_SWATCH), 'rb').read() == open(os.path.join(mod_icons.PNG, 'pod_sw7.png'), 'rb').read(),
+           'the custom pink swatch ships byte-for-byte from its source asset')
+    got['demo-builders'] = builder_digest(built_demo_bytes(), expect)
     expect(got == want, f'every stock ui / style / image / string / font file and the stock pages\' navbar builders in demo are byte-identical to main\'s build: {[k for k in got if got[k] != want.get(k)]} differ ({ {k: got[k] for k in got if got[k] != want.get(k)} }: the new digests, for test/navbars-stock.sha256 when the change is intended)')
 
     # ------------------------------------------------------------------ our pages

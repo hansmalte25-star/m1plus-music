@@ -707,9 +707,9 @@ static int pjoin(char *dst, int n, const char *name) {
     return n + 1 + l;
 }
 
-/* The card path of a request path, checked component by component; dies with 400, 403 or 404. A missing last
-   component is allowed when allow_missing (st->type is then T_NONE). Returns the length of out. */
-static int resolve(const char *v, char *out, int allow_missing, struct fst *st) {
+/* Check each card path component. For writes, reject the reserved directory before the filesystem lookup
+   so its read-only status is independent of the card's case sensitivity. Returns the length of out. */
+static int resolve(const char *v, char *out, int for_write, struct fst *st) {
     int n = rootlen;
     memcpy(out, WEBAPI_ROOT, (unsigned long)n + 1);
     st->type = T_DIR;
@@ -731,22 +731,17 @@ static int resolve(const char *v, char *out, int allow_missing, struct fst *st) 
         memcpy(out + n, c, (unsigned long)cl);
         n += (int)cl;
         out[n] = 0;
+        if (for_write) need_writable(out);
         int r = os_lstat(out, st);
-        if (r == -ER_NOENT || r == -ER_NOTDIR) {
-            const char *q = p;
-            while (*q == '/') q++;
-            if (*q || !allow_missing) die(404, "not found");
-            st->type = T_NONE;
-            return n;
-        }
+        if (r == -ER_NOENT || r == -ER_NOTDIR) die(404, "not found");
         if (r < 0) die(500, "cannot read the card");
         if (st->type == T_LINK) die(403, "symbolic link");
     }
     return n;
 }
-static int resolve_dir(const char *v, char *out) {
+static int resolve_dir(const char *v, char *out, int for_write) {
     struct fst st;
-    int n = resolve(v, out, 0, &st);
+    int n = resolve(v, out, for_write, &st);
     if (st.type != T_DIR) die(400, "not a folder");
     return n;
 }
@@ -842,7 +837,7 @@ static int count_items(const char *path) {
 
 static void op_list(void) {
     static char dp[PMAX], ep[PMAX];
-    int dl = resolve_dir(param("path"), dp);
+    int dl = resolve_dir(param("path"), dp, 0);
     Dir d;
     int r = dir_open(&d, dp);
     if (r < 0) fail_errno(r, "cannot read the folder");
@@ -1134,8 +1129,7 @@ static void need_octet_stream(void) {
 
 static void op_mkdir(void) {
     static char dp[PMAX];
-    int dl = resolve_dir(param("path"), dp);
-    need_writable(dp);
+    int dl = resolve_dir(param("path"), dp, 1);
     const char *name = param("name");
     if (!name) die(400, "no name");
     check_card_name(name);
@@ -1153,9 +1147,8 @@ static void op_mkdir(void) {
 static void op_rename(void) {
     static char fp[PMAX], tp2[PMAX];
     struct fst st;
-    int fl = resolve(param("path"), fp, 0, &st);
+    int fl = resolve(param("path"), fp, 1, &st);
     if (fl == rootlen) die(403, "the card itself");
-    need_writable(fp);
     const char *name = param("name");
     if (!name) die(400, "no name");
     check_card_name(name);
@@ -1211,8 +1204,7 @@ static void op_move(void) {
     static char store[PSTORE];
     static char *src[MAXP];
     int k = 0, used = 0;
-    int dl = resolve_dir(param("to"), dp);
-    need_writable(dp);
+    int dl = resolve_dir(param("to"), dp, 1);
     const char *mode = param("conflict");
     int keep = mode && !strcmp(mode, "keep");
     if (mode && !keep && strcmp(mode, "fail")) die(400, "bad conflict mode");
@@ -1220,9 +1212,8 @@ static void op_move(void) {
         if (strcmp(pk[i], "path")) continue;
         char path[PMAX];
         struct fst st;
-        int l = resolve(pv[i], path, 0, &st);
+        int l = resolve(pv[i], path, 1, &st);
         if (l == rootlen) die(403, "the card itself");
-        need_writable(path);
         if (st.type == T_DIR && is_inside(dp, path)) die(400, "a folder cannot go into itself");
         if (used + l + 1 > (int)sizeof store) die(400, "too many paths");
         memcpy(store + used, path, (unsigned long)l + 1);
@@ -1330,9 +1321,8 @@ static void op_delete(void) {
         if (strcmp(pk[i], "path")) continue;
         char path[PMAX];
         struct fst st;
-        int l = resolve(pv[i], path, 0, &st);
+        int l = resolve(pv[i], path, 1, &st);
         if (l == rootlen) die(403, "the card itself");
-        need_writable(path);
         if (used + l + 1 > (int)sizeof store) die(400, "too many paths");
         memcpy(store + used, path, (unsigned long)l + 1);
         src[k++] = store + used;
@@ -1375,8 +1365,7 @@ static void op_upload(void) {
         if (!ok) die(400, "bad offset");
     }
     check_card_name(name);
-    int dl = resolve_dir(param("path"), dp);
-    need_writable(dp);
+    int dl = resolve_dir(param("path"), dp, 1);
     memcpy(fin, dp, (unsigned long)dl + 1);
     memcpy(part, dp, (unsigned long)dl + 1);
     kn[0] = '.';
