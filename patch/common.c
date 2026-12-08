@@ -889,7 +889,12 @@ void m1_sheet_rows(void *scrim, void *card, int w, void *const *rows, void *cons
     }
     widget_move(card, 0, AH_WIN_H - h);
     widget_resize(card, w, h);
-    widget_set_prop_str(card, "style:normal:bg_image", glass[n]);
+    {
+        char matte[24];
+        snprintf(matte, sizeof matte, "matte_sheet%d", n);
+        const char *image = pal_matte() ? matte : glass[n];
+        pal_surface_style(card, image, image);
+    }
     m1_scrim(scrim, 1);
     m1_show(card, 1);
 }

@@ -48,6 +48,7 @@
  */
 #include "offsets.inc"
 #include "stock.h"
+#include "palette.h"
 #include "home.h"
 #include "covercache.h"
 #include "minibar.h"
@@ -72,6 +73,8 @@ static struct {
     int playing; /* the glyph shown: 1 pause (playing), 0 play, -1 neither set yet */
     unsigned key; /* the track the labels and the cover were made for, 0 none */
     mb_art_t art; /* the cover (shared with the lock screen's bar), its /tmp file hash and settle ticks */
+    int surface; /* 0 unstyled, 1 Frosted, 2 Matte */
+    int blur_bound; /* 0 unattempted, 1 registered, -1 refused */
     mb_blur_t bl; /* the backdrop blur (shared with the lock screen's bar): the plane, allowed, partial frame */
     int recent_pending; /* dark album changes need publishing when the screen is lit */
     int radio; /* the bar shows the radio (see mb_radio); next is greyed then */
@@ -708,6 +711,7 @@ static int mb_on_foreground(void *ctx, void *e) {
     (void)e;
     if (!mb.win || ctx != mb.win) return RET_OK;
     mb.fg = 1;
+    minibar_surface_refresh();
     if (!mb.timer) mb.timer = timer_add(mb_first, (void *)0, MB_FIRST_MS);
     return RET_OK;
 }
@@ -759,15 +763,36 @@ static void mb_blur_setup(void) {
         &mb.sv}; /* the buttons, and the list (a row's press highlight repaints only the row) */
     static const int ev[3] = {EVT_POINTER_DOWN, EVT_POINTER_UP, EVT_POINTER_ABORT};
     int ok, i, j;
-    if (!mb_blur_alloc(&mb.bl)) return;
+    if (mb.blur_bound < 0 || !mb_blur_alloc(&mb.bl)) return;
+    if (mb.blur_bound) {
+        mb_blur_enable(&mb.bl);
+        return;
+    }
     ok = widget_on(mb.card, EVT_BEFORE_PAINT, mb_on_before_paint, (void *)0);
     ok = ok && widget_on(mb.sv, EVT_SCROLL, mb_on_scroll, (void *)0);
     for (i = 0; ok && i < 4; ++i)
         for (j = 0; ok && j < 3; ++j) ok = widget_on(*btn[i], ev[j], mb_on_touch, (void *)0) != 0;
+    mb.blur_bound = ok ? 1 : -1;
     if (ok)
         mb_blur_enable(&mb.bl);
     else
         mb_blur_free(&mb.bl);
+}
+
+void minibar_surface_refresh(void) {
+    int want;
+    if (!mb.win || !mb.card) return;
+    want = pal_matte() ? 2 : 1;
+    if (mb.surface == want) return;
+    if (want == 2) {
+        mb_blur_free(&mb.bl);
+        pal_surface_style(mb.card, "mb_matte", "mb_matte_down");
+    } else {
+        if (mb.surface) pal_surface_style(mb.card, "mb_glass", "mb_glass_down");
+        mb_blur_setup();
+    }
+    if (mb.surface || want == 2) widget_invalidate_force(mb.card, (void *)0);
+    mb.surface = want;
 }
 
 /* The Home instance of the menu is up (patch/home.c, after the list took the whole window). */
@@ -810,5 +835,5 @@ void minibar_start(void *win) {
         mb_stop();
         return;
     }
-    mb_blur_setup();
+    minibar_surface_refresh();
 }

@@ -9,6 +9,7 @@
  */
 #include "offsets.inc"
 #include "stock.h"
+#include "palette.h"
 #include "home.h"
 #include "common.h"
 #include "covercache.h"
@@ -346,8 +347,8 @@ static void rm_popup_fit(rowmenu_t *rm, const signed char *seq, int len, int h, 
         if (rm->hair[i]) widget_resize(rm->hair[i], w, 1);
     widget_move(rm->card, PL_CARD_RIGHT - w, PL_CARD_Y);
     widget_resize(rm->card, w, h);
-    snprintf(glass, sizeof glass, VS_GLASS_FMT, n);
-    widget_set_prop_str(rm->card, "style:normal:bg_image", glass);
+    snprintf(glass, sizeof glass, pal_matte() && n <= 7 ? "vs_matte%d" : VS_GLASS_FMT, n);
+    pal_surface_style(rm->card, glass, glass);
 }
 
 static void rm_layout(rowmenu_t *rm, const signed char *seq, int len) {
@@ -383,7 +384,12 @@ static void rm_layout(rowmenu_t *rm, const signed char *seq, int len) {
     }
     widget_move(rm->card, 0, AH_WIN_H - y);
     widget_resize(rm->card, PM_DIALOG_W, y);
-    widget_set_prop_str(rm->card, "style:normal:bg_image", glass[n]);
+    {
+        char matte[24];
+        snprintf(matte, sizeof matte, "matte_sheet%d", n);
+        const char *image = pal_matte() ? matte : glass[n];
+        pal_surface_style(rm->card, image, image);
+    }
 }
 
 /* Row k's words and glyph (the widgets <prefix>_label<k> / <prefix>_icon<k>). */

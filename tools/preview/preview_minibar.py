@@ -30,11 +30,11 @@ def blur_under(im, ox, oy):
         im.putpixel((ox + x, oy + y), (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, 255))
 
 
-def draw(im, ox, oy, img, text, clip, title, artist, art, playing=True, blur=True, radio=False):
+def draw(im, ox, oy, img, text, clip, title, artist, art, playing=True, blur=True, radio=False, matte=False):
     """The pill at (ox, oy) of im. img(name) -> RGBA of an asset image; text(im, x, centre_y, string, px, rgb or None) draws a left-aligned line; clip(string, px, width) -> the
     string cut to the box; art: the cover (MB_ART px RGBA, not yet rounded)."""
-    if blur: blur_under(im, ox, oy)
-    im.alpha_composite(img('mb_glass'), (ox, oy))
+    if blur and not matte: blur_under(im, ox, oy)
+    im.alpha_composite(img('mb_matte' if matte else 'mb_glass'), (ox, oy))
     im.alpha_composite(rounded_cover(art), (ox + U.MB_ART_X, oy + U.MB_ART_Y))
     x = ox + U.MB_TEXT_X
     text(im, x, oy + U.MB_TITLE_Y + U.MB_TITLE_H / 2, clip(title, U.MB_TITLE_PX, U.MB_TEXT_W), U.MB_TITLE_PX, None)

@@ -794,7 +794,7 @@ def pin_row_tests(ctx):
     SG.tap(m, 288, lay.row_y(2) + 30)
     card = m.widgets['rm_card']
     expect(vis(m, 'rm_card') == (1, 1) and vis(m, 'rm_item5') == (1, 1) and m.wtext[m.widgets['rm_label5']] == 'Pin Song' and m.props.get((m.widgets['rm_icon5'], 'image')) == 'rm_ic_pin'
-           and m.props.get((card, 'style:normal:bg_image')) == 'pc_sheet6', 'a song of the card: the sixth row shows Pin Song with the pin glyph on the six-row glass')
+           and m.props.get((card, 'style:normal:bg_image')) == 'matte_sheet6', 'a song of the card: the sixth row shows Pin Song with the pin glyph on the six-row Matte pane')
     SG.click(m, 'rm_item5')
     got = H.parse(m.fs.get(PINS, b''))
     expect(vis(m, 'rm_card') == (0, 0) and len(got) == 1 and got[0][0] == 's' and got[0][1] == H.song_id(got[0][4]) and got[0][4].startswith('/') and got[0][3] and got[0][2][0] and not any(got[0][2][1:]),
@@ -808,9 +808,9 @@ def pin_row_tests(ctx):
         S = Src(page)
         ok = S.open(2)
         mm = S.m
-        expect(ok and vis(mm, 'rm_item5') == (0, 0) and mm.props.get((mm.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet5'
+        expect(ok and vis(mm, 'rm_item5') == (0, 0) and mm.props.get((mm.widgets['rm_card'], 'style:normal:bg_image')) == 'matte_sheet5'
                and [c[2:] for c in mm.calls if c[0] in ('widget_move', 'widget_resize') and c[1] == mm.widgets['rm_card']] == [(0, 200), (320, 250)],
-               f'{page}: a source\'s row has five rows (the sixth hidden and insensitive, the card five rows high on pc_sheet5)')
+               f'{page}: a source\'s row has five rows (the sixth hidden and insensitive, the card five rows high on matte_sheet5)')
         ys, cd = where(mm, [c for c in mm.calls if c[0] in ('widget_move', 'widget_resize')])
         expect(ys == {'rm_item2': 0, 'rm_item3': 50, 'rm_item4': 100, 'rm_hair0': 150, 'rm_item0': 150, 'rm_item1': 200} and vis(mm, 'rm_hair0')[0] == 1 and vis(mm, 'rm_hair1')[0] == 0,
                f'{page}: a source\'s row: Download, Favorite, Get Info | Play Next, Play After, one hairline at 150 ({ys})')

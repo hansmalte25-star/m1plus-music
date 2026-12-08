@@ -17,8 +17,9 @@ class BM(Machine):
     """Machine plus what the bar calls: the style API, the player's status and quick clicks, files read through stdio."""
     FIRE_WIN = WIN
 
-    def __init__(self, bar=True, sb=True):
+    def __init__(self, bar=True, sb=True, surface=b'1\n'):
         super().__init__()
+        if surface is not None: self.fs['/mnt/data/m1plus/appearance-surface'] = surface
         self.styles = []          # (widget, "normal:bg_color", uint32)
         self.status = 3           # mclGetPlayStatus: 2 playing, 3 paused
         self.blobs, self.pos = {}, {}
@@ -290,7 +291,7 @@ def run(ctx):
     m = BM(); calls = m.start()
     wl = [c[1] for c in calls if c[0] == 'widget_lookup']
     expect(sorted(wl) == sorted(list(pod_ui.MB_NAMES) + ['img_nb_fade', 'pod_scrollview', 'pod_pad']), f'start looks up the fade under the (hidden) bar, the seven bar widgets, the list\'s scroll view and its spacer row ({wl})')
-    expect(set(c[0] for c in calls) <= {'access', 'widget_lookup', 'widget_on', 'timer_add', 'calloc'}, f'start only looks up, registers and arms ({sorted(set(c[0] for c in calls))})')
+    expect(set(c[0] for c in calls) <= {'access', 'open', 'read', 'close', 'widget_lookup', 'widget_on', 'timer_add', 'calloc'}, f'start only looks up, registers and arms ({sorted(set(c[0] for c in calls))})')
     ons = [(c[1], c[2], c[3]) for c in calls if c[0] == 'widget_on']
     want = [(WIN, EVT_DESTROY, PSYMS['mb_on_destroy']), (WIN, EVT_BG, PSYMS['mb_on_background']), (WIN, EVT_FG, PSYMS['mb_on_foreground']),
             (m.widgets['pod_mb_card'], EVT_AFTER_PAINT, PSYMS['mb_on_paint']), (m.widgets['pod_mb_card'], EVT_CLICK, PSYMS['mb_on_card']),
@@ -301,6 +302,22 @@ def run(ctx):
     expect(m.timers == [(PSYMS['mb_first'], O['MB_FIRST_MS'])] and 0 < O['MB_FIRST_MS'] <= 250, f'one short one-shot, nothing else is armed at start ({m.timers})')
     expect(not [c for c in calls if c[0] in ('widget_set_visible', 'widget_set_sensitive', 'widget_resize', 'widget_move', 'widget_set_style', 'bitmap_create_ex', 'mclGetPlayPos')],
            'start shows, moves, decodes and reads the player nothing')
+
+    # Missing surface setting defaults to Matte. The resident bar changes in place, not via a second start.
+    m = BM(surface=None); m.start()
+    card = m.widgets['pod_mb_card']
+    styles = ('normal', 'pressed', 'over', 'focused', 'disable', 'selected')
+    def surface_images():
+        return [m.props.get((card, f'style:{st}:bg_image')) for st in styles]
+    expect(surface_images() == ['mb_matte', 'mb_matte_down'] + ['mb_matte'] * 4 and not any(c[0] == 'calloc' for c in m.calls), 'default Matte uses all six states and no blur plane')
+    m.call(PSYMS['pal_surface_set'], a0=1, count=3000000)
+    expect(surface_images() == ['mb_glass', 'mb_glass_down'] + ['mb_glass'] * 4 and len([c for c in m.calls if c[0] == 'widget_on']) == 14, 'Frosted restores every state and binds blur once')
+    for _ in range(3):
+        m.call(PSYMS['pal_surface_set'], a0=0, count=3000000)
+        expect(surface_images()[0] == 'mb_matte' and any(c[0] == 'free' for c in m.calls), 'Matte releases the blur plane')
+        m.call(PSYMS['pal_surface_set'], a0=1, count=3000000)
+        expect(surface_images()[0] == 'mb_glass' and not any(c[0] == 'widget_on' for c in m.calls), 'Frosted reuses the event bindings')
+    expect(not m.cmds, 'surface switches never call the player')
 
     # ------------------------------------------------------------------ patch/home.c starts the bar on the Home instance only
     HOME_WIN = 0x23000000
