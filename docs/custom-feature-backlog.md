@@ -52,3 +52,7 @@ User prefers the lower playback bar to use the solid theme surface colors shown 
 ### Approved mini-player style selector
 
 User approves the previous matte mini-player preview, including its theme surface, artwork, title/artist, playback controls and thin accent progress bar. Implement as default, retaining the existing glass appearance as an optional selectable alternative under design/Appearance settings (Mini Player Style: Matte / Liquid Glass). Style independent of system theme and accent; persist across restart and aim for immediate switching. Preserve existing glass renderer rather than replacing it with a simulated gradient. Validate both styles, theme combinations, playback controls, redraw and performance. Implementation pending.
+
+## Interface language
+
+User requires the system interface to remain English. Use English for all new settings, labels, dialogs, actions and errors, consistent with existing terminology. Preserve existing language options where feasible; do not translate user music metadata. Verify English strings and layout fit during implementation.
