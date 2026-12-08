@@ -2001,8 +2001,8 @@ def np_names(): return sorted(set(NP) | {v[4] for v in NP.values() if v[4]})
 
 def added_rels(stock_rootfs=None, *args):
     """Rootfs-relative paths of the files this step adds (fwtool --allow-added): the M1+ Music row icons."""
-    from matte_assets import assets
-    return [f'{IMG.removeprefix("rootfs/")}/{n}.png' for n in pod_names() + sorted(assets())]
+    from matte_assets import asset_names
+    return [f'{IMG.removeprefix("rootfs/")}/{n}.png' for n in pod_names() + sorted(asset_names())]
 
 def load_pins(): return _load_pins(_PIN_FILE)
 
