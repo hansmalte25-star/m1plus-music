@@ -37,7 +37,7 @@ void vs_offer(vs_t *v, unsigned mask) {
     widget_set_visible(
         v->hair, vs_actions(v) ? v->rows > vs_actions(v) : v->tail && v->rows > 1,
         0); /* (the hairline under the first group, or above the tail row, goes with it, or when nothing follows; it stays insensitive) */
-    snprintf(glass, sizeof glass, VS_GLASS_FMT, v->rows); /* the glass of that height, the one picture of its height */
+    snprintf(glass, sizeof glass, pal_matte() ? "vs_matte%d" : VS_GLASS_FMT, v->rows); /* the glass of that height, the one picture of its height */
     for (i = 0; i < 3; ++i) {
         snprintf(key, sizeof key, "style:%s:bg_image", ST[i]);
         widget_set_prop_str(v->card, key, glass);
