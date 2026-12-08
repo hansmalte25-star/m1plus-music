@@ -1079,7 +1079,8 @@ static void page_refresh(void *win, const struct pod_page *page) {
                 value_text(w, kind),
                     value_fit(
                         win, (unsigned)i, w, POD_VALUE_RIGHT, POD_VALUE_MAX,
-                        (row->action == ACT_REGION || row->action == ACT_PCDIR || row->action == ACT_RGBROW)
+                        (row->action == ACT_REGION || row->action == ACT_PCDIR || row->action == ACT_RGBROW ||
+                         row->action == ACT_SURFACE)
                             ? POD_INFO_LABEL_X
                             : POD_LABEL_X); /* (the Podcast Region, Podcast Directory and LED Light Theme rows have no glyph) */
         } else if (is_pick(row)) {

@@ -77,8 +77,15 @@ HDR_W = CARD_W - PAD - 4 + HDR_INK   # the box runs to 4 px short of the scroll 
 TOP, END = 'top', 'end'      # the spacers the page starts and ends with (CM and END_H high)
 
 
+SURFACE_ROW_H = 120
+SURFACE_PREVIEW_BOX = (18, 10, 128, 100)
+SURFACE_LABEL_BOX = (158, 0, 112, SURFACE_ROW_H)
+
+
 def row_h(row):
-    """A row's height: ROW_H, or LIB_ROW_H for a Presets page row."""
+    """A row's height: regular, Presets, or full-size theme thumbnail."""
+    if row.action == pod_pages.ACT_SURFACESET:
+        return SURFACE_ROW_H
     return LIB_ROW_H if row.action == pod_pages.ACT_PEQ_LIB else ROW_H
 
 

@@ -204,7 +204,7 @@ def pin_tests(ctx):
     expect(all(a in pins for a in (0x47e628, 0x47e67c, 0x47e6a8, 0x47e6d4, 0x47e6dc, 0x47eef4, 0x47ef10)) or all(word_of(stock, a) == w for a, w in ((0x47eef4, 0x24050113), (0x47ef10, 0x24c6ed90))),
            'stock\'s init binds the keys (0x113), the buttons (0x10c) and the slider (0x11d) to the handlers we run')
     expect(word_of(stock, 0x47e908) == 0x24050bb8 and word_of(stock, 0x47e748) == 0x24060bb8 and word_of(stock, 0x47e0b0) == 0x8c840024, 'the auto-close timer: 3000 ms, its callback closes the window the timer belongs to')
-    expect(pod_pages.PAGES[pod_pages.VOLUME_PAGE_INDEX] is pod_pages.VOLUME_PAGE and pod_pages.VOLUME_PAGE.key == ASSET and pod_pages.VOLUME_PAGE.name == NAME and pod_pages.PAGE_ORDER[-13] == ASSET, 'the page is the thirteenth from last in PAGE_ORDER (the Update Library page, its folder picker, Split Genres, the three Card Script pages, Crossfade, the playlist Cover page, the Cover Flow Start At picker, Tap to Wake, Display Mode and Center Info follow)')
+    expect(pod_pages.PAGES[pod_pages.VOLUME_PAGE_INDEX] is pod_pages.VOLUME_PAGE and pod_pages.VOLUME_PAGE.key == ASSET and pod_pages.VOLUME_PAGE.name == NAME and pod_pages.PAGE_ORDER[-14] == ASSET, 'the page is the fourteenth from last in PAGE_ORDER (the Update Library page, its folder picker, Split Genres, the three Card Script pages, Crossfade, the playlist Cover page, the Cover Flow Start At picker, Tap to Wake, Display Mode and Center Info follow)')
 
 
 def page_tests(ctx):

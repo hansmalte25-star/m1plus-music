@@ -28,7 +28,8 @@ XFADE_ON = {'switches': {'pod_switch0': True, 'pod_switch1': True}, 'items': XFA
 XFADE_OFF = {'switches': {'pod_switch0': False, 'pod_switch1': True}}
 STATE = {
     'm1plus_settings': {'values': {'pod_value0': 'Off', 'pod_value1': 'Off', 'pod_value6': 'Rock'}},   # Wi-Fi, Bluetooth and EQ (the 10-Band EQ's curve name, or Off)
-    'm1plus_appearance': {'values': {'pod_value0': 'Black', 'pod_value1': 'Neutral'}, 'switches': {'pod_switch3': True}},
+    'm1plus_appearance': {'values': {'pod_value0': 'Matte', 'pod_value1': 'Black', 'pod_value2': 'Neutral'}, 'switches': {'pod_switch4': True}},
+    'm1plus_surface': {'shown': {'pod_check0'}},
     'm1plus_general': {'values': {'pod_value4': 'English'}},   # Language
     'm1plus_background': {'shown': {'pod_check1'}},
     'm1plus_accent': {'shown': {'pod_check0'}},
@@ -375,8 +376,15 @@ def draw_text_item(s, im, c, y, ink=lambda c: c, texts=None):
 
 def draw_row(s, im, d, row, y, values, switches, shown, ink=lambda c: c, img=None, pal=None, pressed=False):
     img = img or s.img
-    piece = img(row.get('style:normal:bg_image') + ('_down' if pressed else ''))   # the row's piece of its card (the pressed twin when pressed)
-    im.alpha_composite(piece, (0, y))
+    image_name = row.get('style:normal:bg_image')
+    if image_name:
+        piece = img(image_name + ('_down' if pressed else ''))
+        im.alpha_composite(piece, (0, y))
+    else:  # the theme picker uses a native rounded background, not a row PNG
+        state = 'pressed' if pressed else 'normal'
+        d.rounded_rectangle((row.x, y, row.x + row.w - 1, y + row.h - 1),
+                            radius=int(row.get(f'style:{state}:round_radius', '0')),
+                            fill=ink(rgb(row.get(f'style:{state}:bg_color'))))
     label = next(c for c in row.children if c.name.startswith('pod_label'))
     val = next((c for c in row.children if c.name.startswith('pod_value')), None)
     lab_w = label.w
@@ -669,6 +677,8 @@ def main():
            ('Wi-Fi > info (longest name)', draw_wifiinfo(s, 'A very long network name of 32 b', [('Security', 'WPA2')], saved=False)),
            ('Wi-Fi > Join Wi-Fi Network > Security', draw_wifisec(s)),
            ('Settings > Appearance', draw_page(s, 'm1plus_appearance')),
+           ('Theme: Matte selected', draw_page(s, 'm1plus_surface')),
+           ('Theme: Frosted selected', draw_page(s, 'm1plus_surface', state={'shown': {'pod_check1'}})),
            ('Settings > Appearance > Accent', draw_page(s, 'm1plus_accent')),
            ('Settings > Appearance > Background', draw_page(s, 'm1plus_background')),
            ('Settings > Appearance > Lock Screen', draw_page(s, 'm1plus_lockscreen')),
