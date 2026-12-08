@@ -682,3 +682,13 @@ int m1plus_image_add(void *manager, const char *name, void *bitmap) {
     if (pal_active()) pal_image(name, bitmap);
     return stock_image_add_trampoline(manager, name, bitmap);
 }
+
+/* Independent of the existing background and accent settings. Keep the
+ * legacy surfaces for Light/Tinted and recovery modes until those variants
+ * have their own contrast-verified Matte assets. */
+#define SURFACE_FILE "/mnt/data/m1plus/appearance-surface"
+int pal_surface_saved(void) { return set_read(SURFACE_FILE, 0) == 1 ? 1 : 0; }
+int pal_surface_set(int mode) { return home_set_digit(SURFACE_FILE, mode, 1); }
+int pal_matte(void) {
+    return !home_off() && access(BAD_NOTE, F_OK) != 0 && pal_bg_mode() == 0 && !pal_surface_saved();
+}
