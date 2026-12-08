@@ -7,6 +7,7 @@
  */
 #include "offsets.inc"
 #include "stock.h"
+#include "palette.h"
 #include "common.h"
 #include "i18n.h"
 #include "viewsort.h"
@@ -19,6 +20,13 @@ static const unsigned char VS_ORDER[VS_ROWS] = {VS_SEARCH,    VS_SELECT, VS_ACT2
 
 static void vs_fit(vs_t *v);
 
+static void vs_surface(vs_t *v) {
+    char image[16];
+    if (v->rows < 1 || v->rows > 7) return; /* only these heights have native assets */
+    snprintf(image, sizeof image, pal_matte() ? "vs_matte%d" : VS_GLASS_FMT, v->rows);
+    pal_surface_style(v->card, image, image);
+}
+
 /* How many rows of the first group (Search, Select, slots 8 and 9) the page offers; a slot 9 offered as the tail (VS_TAIL) is not one of them. */
 static int vs_actions(const vs_t *v) {
     return vs_has(v, VS_SEARCH) + vs_has(v, VS_SELECT) + vs_has(v, VS_ACT2) + (vs_has(v, VS_ACT3) && !v->tail);
@@ -26,7 +34,7 @@ static int vs_actions(const vs_t *v) {
 
 void vs_offer(vs_t *v, unsigned mask) {
     static const char *const ST[] = {"normal", "pressed", "over"};
-    char key[32], glass[16];
+    char key[32];
     int i;
     v->sorts = mask & (VS_ALL_SORTS | VS_WITH_VIEWS | VS_WITH_SEARCH | VS_WITH_SELECT | VS_WITH_ACT2 | VS_WITH_ACT3);
     v->tail = v->sorts >> VS_ACT3 & 1 && mask & VS_TAIL;
@@ -37,11 +45,7 @@ void vs_offer(vs_t *v, unsigned mask) {
     widget_set_visible(
         v->hair, vs_actions(v) ? v->rows > vs_actions(v) : v->tail && v->rows > 1,
         0); /* (the hairline under the first group, or above the tail row, goes with it, or when nothing follows; it stays insensitive) */
-    snprintf(glass, sizeof glass, pal_matte() ? "vs_matte%d" : VS_GLASS_FMT, v->rows); /* the glass of that height, the one picture of its height */
-    for (i = 0; i < 3; ++i) {
-        snprintf(key, sizeof key, "style:%s:bg_image", ST[i]);
-        widget_set_prop_str(v->card, key, glass);
-    }
+    vs_surface(v);
     { /* the first sort row's top border is the hairline between the groups: with no view rows above the sorts it would be a stray at the card's top or double the hairline under the first group (a card offered again with view rows gets it back) */
         int bw = vs_has(v, VS_SORTS) || vs_has(v, VS_SORTS + 1);
         for (i = 0; i < 3 && bw == v->bare; ++i) { /* (only when it changes: the asset starts with the border) */
@@ -183,6 +187,7 @@ void vs_view(vs_t *v, int list) {
 void vs_menu(vs_t *v, int on, int sort, int rev, int list) {
     int i;
     if (on) {
+        vs_surface(v);
         v->sort = sort, v->rev = rev;
         for (i = 0; i < VS_SORTS; ++i) {
             widget_set_visible(v->tick[i], i == sort, 0);

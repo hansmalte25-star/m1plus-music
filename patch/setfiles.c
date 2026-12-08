@@ -15,6 +15,7 @@
  */
 #include "offsets.inc"
 #include "stock.h"
+#include "palette.h"
 #include "home.h"
 #include "battery.h"
 #include "charging.h"
@@ -255,6 +256,7 @@ int setfiles_delete(int idx) {
     if (idx < SF_SETTING || idx >= (int)SF_FILES) return -1;
     if (unlink(sf_files[idx].path) != 0 && access(sf_files[idx].path, F_OK) == 0) return -1;
     sf_has[idx] = (unsigned char)sf_read(&sf_files[idx], sf_val[idx]);
+    if (!strcmp(sf_files[idx].path, SET_DIR "/appearance-surface")) pal_surface_reload();
     return 0;
 }
 

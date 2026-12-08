@@ -119,6 +119,7 @@ static struct {
     void *rart; /* large cover layout: 192 px logo or 96 px radio glyph bitmap */
     int rart_logo; /* 1 rart is the 192 px logo (white card), 0 the 96 px glyph (#2C2C2E card) */
     mb_art_t art;
+    int surface, blur_bound;
     mb_blur_t bl;
 } lk __attribute__((section(".scratch")));
 
@@ -537,6 +538,7 @@ static int lk_on_foreground(void *ctx, void *e) {
     (void)e;
     if (!lk.win || ctx != lk.win) return RET_OK;
     lk.fg = 1;
+    lockscreen_surface_refresh();
     if (!lk.timer) lk.timer = timer_add(lk_first, (void *)0, MB_FIRST_MS);
     return RET_OK;
 }
@@ -597,14 +599,35 @@ static void lk_blur_setup(void) {
     static void *const *btn[2] = {&lk.play, &lk.next};
     static const int ev[3] = {EVT_POINTER_DOWN, EVT_POINTER_UP, EVT_POINTER_ABORT};
     int ok, i, j;
-    if (!mb_blur_alloc(&lk.bl)) return;
+    if (lk.blur_bound < 0 || !mb_blur_alloc(&lk.bl)) return;
+    if (lk.blur_bound) {
+        mb_blur_enable(&lk.bl);
+        return;
+    }
     ok = widget_on(lk.card, EVT_BEFORE_PAINT, lk_on_before_paint, (void *)0) != 0;
     for (i = 0; ok && i < 2; ++i)
         for (j = 0; ok && j < 3; ++j) ok = widget_on(*btn[i], ev[j], lk_on_touch, (void *)0) != 0;
+    lk.blur_bound = ok ? 1 : -1;
     if (ok)
         mb_blur_enable(&lk.bl);
     else
         mb_blur_free(&lk.bl);
+}
+
+void lockscreen_surface_refresh(void) {
+    int want;
+    if (!lk.win || !lk.mini || !lk.card) return;
+    want = pal_matte() ? 2 : 1;
+    if (lk.surface == want) return;
+    if (want == 2) {
+        mb_blur_free(&lk.bl);
+        pal_surface_style(lk.card, "mb_matte", "mb_matte");
+    } else {
+        if (lk.surface) pal_surface_style(lk.card, "mb_glass", "mb_glass");
+        lk_blur_setup();
+    }
+    if (lk.surface || want == 2) widget_invalidate_force(lk.card, (void *)0);
+    lk.surface = want;
 }
 
 /* Take over the lock card (mini layout for local or radio; large layout only for radio). Anything missing or refused leaves stock's widgets as they were. */
@@ -632,7 +655,7 @@ static void lk_start(void *win, void *const *w, int mini, int radio) {
         return;
     }
     if (mini) {
-        lk_blur_setup();
+        lockscreen_surface_refresh();
         /* the look is taken over only now that everything runs: the Home bar's one-line labels, glyphs and no stock cover */
         widget_set_prop_int(lk.title, "ellipses", 1);
         widget_set_prop_int(lk.title, "only_parent_focus", 1);

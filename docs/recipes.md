@@ -22,7 +22,7 @@ Symbols, not line numbers: `grep -n` for them.
 | Emulator harness and its stubbed stock calls | `test/pod/harness.py` |
 | Settings layout tests, the full page list | `test/pod/settings.py` |
 | Settings previews (`STATE` dict) | `tools/preview/preview_settings.py` |
-| Theme thumbnail assets (render with built `default.ttf`; register with `added_rels`), native picker rows | `tools/theme_preview.py`, `tools/mod_icons.py` `add_matte_icons`, `tools/pod_ui.py` `cards_surface_row`, `tools/pod_settings.py` `SURFACE_*`; `test/theme_preview.py`, `test/theme_picker.py` |
+| Theme thumbnail assets (render with built `default.ttf`; register with `added_rels`), native picker rows | `tools/theme_preview.py`, `tools/mod_icons.py` `add_matte_icons`, `tools/pod_ui.py` `cards_surface_row`, `tools/pod_settings.py` `SURFACE_*`; `test/theme_preview.py`, `test/theme_picker.py`; surface lifecycle: `patch/palette.c`, `minibar_surface_refresh`, `lockscreen_surface_refresh`, `vs_surface`; `test/theme_runtime.py` |
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
 | Stock-to-stock address map between two firmware builds | `tools/stockmap.py` |
 | Multi-select on a list page (`m1_sel_*`); drag to reorder in an Edit mode (`m1_lift_*`) | `patch/selmode.c`, `patch/lift.c`; [select mode](modules/selmode.md) |

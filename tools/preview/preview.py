@@ -234,7 +234,7 @@ def shelf_scroll(s, shelf=None, daily=None):
     return (len(P.DEFAULT_MENU) + 1) * U.ROW_H + sum(parts) + U.MB_PAD - 430
 
 
-def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None):
+def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None, matte=False):
     """The menu as the Home instance with the mini player bar (patch/minibar.c) for a playing track: the list runs to the window bottom,
     scrolled by `scroll` px (the default menu is 6 rows and MB_PAD of padding: shorter than the 430 px, nothing to scroll), under the translucent glass pill
     (the tree's own mb_glass.png composited as the device blends it), the cover (rgb: its colour, None: the placeholder) with rounded
@@ -257,7 +257,7 @@ def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf
         im.paste(content.crop((0, scroll, 320, scroll + 430)), (0, 10))
     import preview_minibar
     art = PI.sample_cover(rgb, U.MB_ART)
-    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur)   # shared with the lock screen's mini layout
+    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur, matte=matte)   # shared with the lock screen's mini layout
     return im.convert('RGB')
 
 def extras_page(s, data):
