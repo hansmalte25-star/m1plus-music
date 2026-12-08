@@ -56,3 +56,7 @@ User approves the previous matte mini-player preview, including its theme surfac
 ## Interface language
 
 User requires the system interface to remain English. Use English for all new settings, labels, dialogs, actions and errors, consistent with existing terminology. Preserve existing language options where feasible; do not translate user music metadata. Verify English strings and layout fit during implementation.
+
+### Final mini-player naming
+
+User confirms English selector labels Matte (default) and Frosted (original glass appearance). Frosted supersedes the proposed Liquid Glass label; preserve the original glass appearance. Both styles selectable and persistent, independent of theme and accent. Implementation pending.
