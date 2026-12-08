@@ -24,3 +24,7 @@ Reproduce the approved preview 1:1 within native screen constraints. When playli
 ### Search latency correction from device observation
 
 Keyboard opens instantly already. Initial typed letters appear about one second late; subsequent typing is instant. Prioritize first-keystroke echo, not keyboard opening. Profile first input callback, index initialization and initial search separately; causes remain unverified. Keep input responsive and preserve all keystrokes during initialization. Measure first-key-to-visible-character latency separately from result latency, on cold and warm opens.
+
+## Battery indicator design shortlist
+
+User favorites, not final selection: design 3 Power Bar (numeric percentage above thin proportional rounded bar) and design 6 Capsule (rounded pill, proportional accent fill, centered white numeric percentage). Preview palette: background #111318, track #36363C / #292930, accent #FF45E1 or selected theme accent, red #FF5252 at <=15%, green #45DF92 when charging. Show exact reported integer percentage, not quarter steps. Adapt to native status bar and test readability. Do not implement a final choice until confirmed.
