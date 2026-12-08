@@ -1,0 +1,63 @@
+name: Custom firmware build
+on:
+  push:
+    branches: [custom-firmware]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      STOCK_FIRMWARE_URL: ${{ vars.STOCK_FIRMWARE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native tools
+        run: |
+          brew install uv squashfs llvm lld ffmpeg
+          echo "LLVM_BIN=$(brew --prefix llvm)/bin" >> "$GITHUB_ENV"
+          echo "LLD_BIN=$(brew --prefix lld)/bin" >> "$GITHUB_ENV"
+      - name: Python environment
+        run: make setup
+      - name: Custom regression tests
+        run: |
+          export PATH="$LLVM_BIN:$PATH"
+          uv run --locked python test/daily_mix_custom.py
+          uv run --locked python test/extra_custom.py
+      - name: Obtain pinned official firmware
+        run: |
+          if [ -z "$STOCK_FIRMWARE_URL" ]; then
+            echo "::error::Set repository Actions variable STOCK_FIRMWARE_URL to a direct download of the official V2.3 ZIP or BIN."
+            exit 1
+          fi
+          mkdir -p firmware
+          curl --fail --location --retry 3 "$STOCK_FIRMWARE_URL" -o "$RUNNER_TEMP/stock"
+          uv run --locked python -c 'import hashlib, pathlib, sys, zipfile; p=pathlib.Path(sys.argv[1]); want="eddbec78d1994e64973461fe46ebcfad5022a448bde529fd0cbadbf6e183aef4"; data=p.read_bytes(); candidates=[data] if not zipfile.is_zipfile(p) else [zipfile.ZipFile(p).read(n) for n in zipfile.ZipFile(p).namelist() if n.lower().endswith(".bin")]; matches=[b for b in candidates if hashlib.sha256(b).hexdigest()==want]; assert len(matches)==1, "Official firmware SHA-256 mismatch"; pathlib.Path("firmware/M1 Plus Firmware V2.3.bin").write_bytes(matches[0])' "$RUNNER_TEMP/stock"
+      - name: Fetch pinned dependencies
+        run: |
+          uv run --locked python -I tools/mod_font.py --fetch
+          uv run --locked python -I tools/mod_wpa.py --fetch
+          make doctor
+      - name: Build and run full development tests
+        run: make dev FRESH=1 PERF=1 JOBS=2
+      - name: Verify and stage package
+        run: |
+          uv run --locked python -I tools/fwtool.py verify out/dev/latest/update.bin
+          mkdir -p artifact
+          cp out/dev/latest/update.bin out/dev/latest/results.json artifact/
+          (cd artifact && shasum -a 256 update.bin > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m1plus-custom-firmware
+          path: artifact/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-diagnostics
+          path: |
+            out/dev/**/results.json
+            out/dev/**/*.log
+            work/check/**/*.log
+          if-no-files-found: ignore
