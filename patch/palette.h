@@ -58,3 +58,8 @@ void pal_bar_follow(void *bar);
 
 /* Set a canvas fill from the payload's own palette. */
 #define ui_fill_color(canvas, c) canvas_set_fill_color(canvas, ui_ink(c))
+
+/* Surface preference: 0 Matte, 1 Frosted. Applied when a page opens. */
+int pal_surface_saved(void);
+int pal_surface_set(int mode);
+int pal_matte(void);
