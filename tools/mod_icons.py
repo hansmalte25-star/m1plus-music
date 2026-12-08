@@ -2001,7 +2001,8 @@ def np_names(): return sorted(set(NP) | {v[4] for v in NP.values() if v[4]})
 
 def added_rels(stock_rootfs=None, *args):
     """Rootfs-relative paths of the files this step adds (fwtool --allow-added): the M1+ Music row icons."""
-    return [f'{IMG.removeprefix("rootfs/")}/{n}.png' for n in pod_names()]
+    from matte_assets import assets
+    return [f'{IMG.removeprefix("rootfs/")}/{n}.png' for n in pod_names() + sorted(assets())]
 
 def load_pins(): return _load_pins(_PIN_FILE)
 
@@ -2096,6 +2097,7 @@ def apply(src, out):
     add_home_icon(out)
     add_nav_icons(out)
     add_album_icons(out)
+    add_matte_icons(out)
     print(f'icons: {n_ok} images replaced, {total_old} -> {total_new} bytes ({total_new - total_old:+d}); {n_rows} M1+ Music row icons '
           f'and the Home grid icon ({POD_HOME_STYLE}) added')
 
@@ -2178,6 +2180,16 @@ def add_album_icons(out):
     for n in ALBUM + DAILY + list(FOLDER_ROWS) + list(RADIO_ROWS) + list(ND_ICONS) + [RADIO_ART[0], ARTIST_ART[0], FOLDER_COVER]:   # (the Folders page's three row glyphs, the Radio page's too, the artist photo placeholder's)
         q = os.path.join(d, n + '.png'); assert not os.path.exists(q), f'{n}.png already in the tree'
         shutil.copyfile(os.path.join(PNG, n + '.png'), q); os.chmod(q, IMG_MODE); os.utime(q, (IMG_MTIME, IMG_MTIME))
+
+def add_matte_icons(out):
+    """Package the new panes alongside, never over, the Frosted assets."""
+    from matte_assets import assets
+    for name, image in assets().items():
+        q = os.path.join(out, IMG, name + '.png')
+        assert not os.path.exists(q), f'{name}.png already in the tree'
+        image.save(q, optimize=True)
+        os.chmod(q, IMG_MODE); os.utime(q, (IMG_MTIME, IMG_MTIME))
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
