@@ -581,8 +581,8 @@ NEAR_WORDS = [word((0x33, 0x33, 0x33, 255)), word((0x33, 0x33, 0x36, 255)), word
 def accent_map_tests(ctx):
     """pal_map and the hooks with every accent: the C against tools/palette.py; the role colours, and nothing else, change."""
     expect = ctx.expect
-    expect(L.ACCENTS == ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne') and O['ACC_COUNT'] == 7, 'seven accents in index order after Neutral')
-    expect([L.ACCENT_RGB[a] for a in L.ACCENTS[1:]] == [(0xff, 0x45, 0x3a), (0xff, 0x9f, 0x0a), (0x30, 0xd1, 0x58), (0x40, 0xc8, 0xe0), (0xbf, 0x5a, 0xf2), (0xc8, 0xa9, 0x6a)], 'the user-approved values')
+    expect(L.ACCENTS == ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne', 'pink') and O['ACC_COUNT'] == 8, 'eight choices in saved index order')
+    expect([L.ACCENT_RGB[a] for a in L.ACCENTS[1:]] == [(0xff, 0x45, 0x3a), (0xff, 0x9f, 0x0a), (0x30, 0xd1, 0x58), (0x40, 0xc8, 0xe0), (0xbf, 0x5a, 0xf2), (0xc8, 0xa9, 0x6a), (0xff, 0x45, 0xe1)], 'the user-approved values')
     expect(L.ROLE_PRESS_ROW == 0x333334 and L.ROLE_PROGRESS == 0xfffffe and O['LIST_PRESS'] == word(rgba(L.ROLE_PRESS_ROW)), 'the role colours: a pressed row #333334 (LIST_PRESS), the progress fill #FFFFFE')
     pal_map = lambda m, c: m.call(PSYMS['pal_map'], a0=c, count=20000)
     bad = []
@@ -666,7 +666,7 @@ def accent_image_tests(ctx):
     d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
     GLYPHS = tuple(sorted(f[:-4] for f in os.listdir(d) if f.startswith(L.ACCENT_GLYPH) and f.endswith('.png') and f[:-4] not in L.ACCENT_GLYPH_NOT)) + L.ACCENT_GLYPH_STOCK   # (the row glyphs, tinted by prefix, and the More sheet's stock ones by name)
     expect(len(GLYPHS) >= 60 and sum(g.startswith('pod_ci_') for g in GLYPHS) >= 30, f'{len(GLYPHS)} pod_ic_/fo_ic_/pod_ci_ glyph images in the tree ({sum(g.startswith("pod_ci_") for g in GLYPHS)} Settings card glyphs)')
-    expect(not [g for g in GLYPHS if g.startswith('pod_sw')] and all(L.accent_kind(f'pod_sw{k}') is None for k in range(7)), 'the accent swatches pod_sw* are not glyphs (never tinted)')
+    expect(not [g for g in GLYPHS if g.startswith('pod_sw')] and all(L.accent_kind(f'pod_sw{k}') is None for k in range(8)), 'the accent swatches pod_sw* are not glyphs (never tinted)')
     expect({'fo_ic_sd', 'pod_ic_usbmode', 'fo_ic_file'} <= set(GLYPHS), 'the Folders list\'s own glyphs are in the tinted set')
     expect(all(g in GLYPHS and os.path.exists(os.path.join(d, g + '.png')) for g in L.ACCENT_GLYPH_STOCK) and not {'pc_ic_unsub', 'pod_ic_trash_red', 'selected'} & set(GLYPHS) and {'pc_ic_trash', 'pl_ic_delete', 'p_delete'} <= set(GLYPHS),
            'every stock glyph named for the accent is an image of the tree and in the tinted set, the delete rows\' glyphs too; the red unsubscribe and trash glyphs and the stock selected check are not')
@@ -740,7 +740,7 @@ def accent_setting_tests(ctx):
     expect = ctx.expect
     saved = lambda m: m.call(PSYMS['pal_accent_saved'], count=20000)
     eff = lambda m: m.call(PSYMS['pal_accent'], count=20000)
-    for data, want in ((None, 0), (b'0\n', 0), (b'0', 0), (b'1\n', 1), (b'3', 3), (b'6\n', 6), (b'7\n', 0), (b'9', 0), (b'', 0), (b'x', 0), (b'33', 0), (b'3\n\n', 0), (b' 3\n', 0), (b'-1', 0), (b'\x003', 0)):
+    for data, want in ((None, 0), (b'0\n', 0), (b'0', 0), (b'1\n', 1), (b'3', 3), (b'6\n', 6), (b'7\n', 7), (b'8\n', 0), (b'9', 0), (b'', 0), (b'x', 0), (b'33', 0), (b'3\n\n', 0), (b' 3\n', 0), (b'-1', 0), (b'\x003', 0)):
         m = LM(acc=data, hook=True)
         expect(saved(m) == want and eff(m) == want and m.fs.get(ACCENT_FILE) == data and not any(c[0] in ('write', 'rename') for c in m.calls), f'saved {data!r}: accent {want}, and reading writes nothing')
     m = LM(acc=b'2\n', hook=True)
@@ -765,7 +765,7 @@ def accent_setting_tests(ctx):
     calls = list(m.calls)
     expect(r == 0 and m.fs[ACCENT_FILE] == b'0\n' and eff(m) == 0 and m.unloads == 3 and ('timer_remove', 0x777) in calls, 'Neutral: saved, applied (images dropped) and the timer removed')
     expect(m.color(m.style(color=ROLE_WORDS[0])) == ROLE_WORDS[0] and m.call(PSYMS['pal_active'], count=20000) == 0, 'and the palette is inactive again')
-    for bad in (-1, 7, 99):
+    for bad in (-1, 8, 99):
         before = (m.fs[ACCENT_FILE], m.unloads)
         expect(m.call(PSYMS['pal_accent_set'], a0=bad & 0xffffffff, count=2000000) == 0xffffffff and (m.fs[ACCENT_FILE], m.unloads) == before and saved(m) == 0, f'pal_accent_set({bad}) is refused and changes nothing')
     m = LM(acc=b'1\n', hook=True); m.fail.add(('write', ACCENT_FILE + '.tmp'))
@@ -779,7 +779,7 @@ def accent_setting_tests(ctx):
     n = LM(acc=m.fs[ACCENT_FILE], hook=True)
     expect(saved(n) == 5 and eff(n) == 5 and n.color(n.style(color=ROLE_WORDS[0])) == word(L.map_colour(px(ROLE_WORDS[0]), 'black', 'purple')) and n.call(PSYMS['pal_accent_color'], a0=5, count=2000) == word(rgba(0xbf5af2)),
            'a saved accent is the accent of the next boot')
-    expect([m.call(PSYMS['pal_accent_color'], a0=i, count=2000) for i in (0, 1, 6, 7, 0xffffffff)] == [0xffeceeee, 0xff3a45ff, 0xff6aa9c8, 0xffeceeee, 0xffeceeee], 'pal_accent_color: opaque swatch words, Neutral and out-of-range give #EEEEEC')
+    expect([m.call(PSYMS['pal_accent_color'], a0=i, count=2000) for i in (0, 1, 6, 7, 8, 0xffffffff)] == [0xffeceeee, 0xff3a45ff, 0xff6aa9c8, 0xffe145ff, 0xffeceeee, 0xffeceeee], 'pal_accent_color: opaque swatch words, Neutral and out-of-range give #EEEEEC')
     expect(m.call(PSYMS['pal_fill'], count=2000) == word(rgba(0xbf5af2)) and LM(hook=True).call(PSYMS['pal_fill'], count=2000) == 0xffeceeee, 'pal_fill: the accent, or Neutral\'s #EEEEEC')
     # the tick: the kill switch appears while an accent is on
     m = LM(acc=b'2\n', hook=True)
@@ -860,11 +860,11 @@ def accent_picker_tests(ctx):
     """The Accent picker (Settings > Appearance > Accent, m1plus_accent): the row, the page, a swatch per row, the check, a tap saves and applies at once."""
     expect, P = ctx.expect, pod_pages
     A, V, W = P.ACCENT_PAGE, P.SETTINGS_PAGE, P.APPEARANCE_PAGE
-    names = ['Neutral', 'Red', 'Orange', 'Green', 'Teal', 'Purple', 'Champagne']
+    names = ['Neutral', 'Red', 'Orange', 'Green', 'Teal', 'Purple', 'Champagne', 'Pink']
     row_i = next(i for i, r in enumerate(V.rows) if r.label == 'Appearance')
     expect([(r.label, r.action, r.arg) for r in A.rows] == [(n, P.ACT_ACCENTSET, i) for i, n in enumerate(names)] and A.title == 'Accent' and A.key == 'm1plus_accent' and P.ACCENT_VALUES == tuple(names)
            and tuple(n.capitalize() for n in L.ACCENTS) == tuple(names) and P.PAGES[P.ACCENT_PAGE_INDEX] is A and all(P.row_kind(r) == 'check' for r in A.rows),
-           'the picker: Neutral and the six accents in the saved order, titled Accent, a check each')
+           'the picker: Neutral and the seven accents in the saved order, titled Accent, a check each')
     expect(V.rows[row_i].arg == P.APPEARANCE_PAGE_INDEX and V.rows[row_i].action == P.ACT_PAGE and P.row_kind(V.rows[row_i]) == 'link' and [r.label for r in V.rows[row_i - 1:row_i + 2]] == ['Display', 'Appearance', 'Buttons & Power']
            and 'Light Mode' not in [r.label for r in V.rows] and 'Accent' not in [r.label for r in V.rows], 'Settings: an Appearance link (a chevron, no value) after Display; the Light row still hidden')
     expect([(r.label, r.action, r.arg) for r in W.rows][1:2] == [('Accent', P.ACT_ACCENT, P.ACCENT_PAGE_INDEX)] and P.row_kind(W.rows[1]) == 'value' and W.title == 'Appearance' and W.key == 'm1plus_appearance'
@@ -872,7 +872,7 @@ def accent_picker_tests(ctx):
 
     def open_pick(data=None):
         m = LM(acc=data)
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(7)] + [f'pod_check{i}' for i in range(7)])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(8)] + [f'pod_check{i}' for i in range(8)])}
         row = m.alloc(12)
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_ACCENT); m.setword(row + 8, P.ACCENT_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=3000000)
@@ -883,13 +883,13 @@ def accent_picker_tests(ctx):
         return v[-1] if v else None
 
     m = open_pick()
-    expect(('window_open', A.key) in m.calls and ACCENT_FILE not in m.fs and [shown(m, i) for i in range(7)] == [1, 0, 0, 0, 0, 0, 0], 'the picker opens with the check on Neutral, saving nothing')
-    expect([[shown(open_pick(d), i) for i in range(7)] for d in (b'3\n', b'6', b'9', b'')] == [[int(i == k) for i in range(7)] for k in (3, 6, 0, 0)], 'a saved accent has the check; an invalid or empty file is Neutral')
+    expect(('window_open', A.key) in m.calls and ACCENT_FILE not in m.fs and [shown(m, i) for i in range(8)] == [1, 0, 0, 0, 0, 0, 0, 0], 'the picker opens with the check on Neutral, saving nothing')
+    expect([[shown(open_pick(d), i) for i in range(8)] for d in (b'3\n', b'6', b'7', b'9', b'')] == [[int(i == k) for i in range(8)] for k in (3, 6, 7, 0, 0)], 'a saved accent has the check; an invalid or empty file is Neutral')
     m = open_pick()
-    for k in (2, 5, 0, 6, 1):
+    for k in (2, 5, 0, 6, 7, 1):
         n0 = m.unloads
         m.click(f'pod_row{k}')
-        expect(m.fs.get(ACCENT_FILE) == b'%d\n' % k and ACCENT_FILE + '.tmp' not in m.fs and ('rename', ACCENT_FILE + '.tmp', ACCENT_FILE) in m.calls and [shown(m, i) for i in range(7)] == [int(i == k) for i in range(7)]
+        expect(m.fs.get(ACCENT_FILE) == b'%d\n' % k and ACCENT_FILE + '.tmp' not in m.fs and ('rename', ACCENT_FILE + '.tmp', ACCENT_FILE) in m.calls and [shown(m, i) for i in range(8)] == [int(i == k) for i in range(8)]
                and m.unloads == n0 + 1, f'a tap on {names[k]}: written atomically, applied at once (the cached images dropped), the check follows')
     m = open_pick(b'1\n'); m.fail.add(('write', ACCENT_FILE + '.tmp')); m.click('pod_row3')
     expect(m.fs.get(ACCENT_FILE) == b'1\n' and not any(c[0] == 'widget_set_visible' for c in m.calls) and m.unloads == 0, 'a failed write changes neither the file, the check nor the screen')
@@ -901,22 +901,22 @@ def accent_picker_tests(ctx):
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.APPEARANCE_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=6000000)
         return [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value1']]
-    expect([settings_value(d) for d in (None, b'1\n', b'6\n', b'8')] == [['Neutral'], ['Red'], ['Champagne'], ['Neutral']], 'the Appearance Accent row shows the saved accent, Neutral for no or an invalid file')
+    expect([settings_value(d) for d in (None, b'1\n', b'6\n', b'7\n', b'8')] == [['Neutral'], ['Red'], ['Champagne'], ['Pink'], ['Neutral']], 'the Appearance Accent row shows the saved accent, Neutral for no or an invalid file')
     # the assets: a swatch (never a glyph) where a row's glyph goes, hidden insensitive checks
     raw = os.path.join(WORK, 'rootfs/release/assets/default/raw')
     tree = awtk_ui.parse(open(os.path.join(raw, 'ui/m1plus_accent.bin'), 'rb').read())
     ok = True
-    for i in range(7):
+    for i in range(8):
         r = tree.find(f'pod_row{i}'); sw = r.find('pod_swatch'); ck = tree.find(f'pod_check{i}')
         ok &= sw is not None and sw.get('image') == f'pod_sw{i}' and sw.get('sensitive') == 'false' and r.find('pod_icon') is None and ck.get('visible') == 'false' and ck.get('sensitive') == 'false'
     expect(ok and tree.find('label_title').get('tr_text') == 'Accent', 'the picker asset: a pod_swatch image pod_sw<i> in each row (not a pod_icon), a hidden insensitive check each')
     from PIL import Image
-    imgs = {i: Image.open(os.path.join(raw, f'images/xx/pod_sw{i}.png')).convert('RGBA') for i in range(7)}
+    imgs = {i: Image.open(os.path.join(raw, f'images/xx/pod_sw{i}.png')).convert('RGBA') for i in range(8)}
     cols = {i: {p[:3] for p in im.getdata() if p[3] == 255} for i, im in imgs.items()}
     want = [L.NEUTRAL_FILL] + [L.ACCENT_RGB[a] for a in L.ACCENTS[1:]]
     expect(all(im.size == (24, 24) and cols[i] == {tuple(want[i])} and im.getpixel((12, 12))[3] == 255 and im.getpixel((0, 0))[3] == 0 and im.getpixel((12, 3))[3] == 255 for i, im in imgs.items()),
            'the swatches: a 20 px round disc in each accent\'s colour (Neutral #EEEEEC) on a 24 px canvas')
-    expect(all(L.image_flips(f'pod_sw{i}.png', imgs[i]) is None for i in range(7)) and all(L.accent_kind(f'pod_sw{i}') is None for i in range(7)), 'a swatch is never flipped by Light nor tinted by an accent')
+    expect(all(L.image_flips(f'pod_sw{i}.png', imgs[i]) is None for i in range(8)) and all(L.accent_kind(f'pod_sw{i}') is None for i in range(8)), 'a swatch is never flipped by Light nor tinted by an accent')
     st = awtk_ui.parse(open(os.path.join(raw, 'ui/m1plus_appearance.bin'), 'rb').read())
     expect(st.find('pod_row1') is not None and st.find('pod_row1').find('pod_icon').get('image') == 'pod_ci_palette' and st.find('pod_value1').get('tr_text') == 'Neutral' and st.find('label_title').get('tr_text') == 'Appearance',
            'the Appearance page: the Accent row with the palette glyph, the value "Neutral" before the payload sets it')
@@ -943,7 +943,7 @@ def tinted_tests(ctx):
         for c in words:
             got, want = m.call(PSYMS['pal_map'], a0=c, count=20000), word(L.map_colour(px(c), 'tinted', ac))
             if got != want: bad.append((ac, hex(c), hex(got), hex(want)))
-    expect(not bad, f'pal_map(Tinted) for Neutral and the six accents matches the model on {len(words)} colours ({bad[:4]})')
+    expect(not bad, f'pal_map(Tinted) for Neutral and the seven accents matches the model on {len(words)} colours ({bad[:4]})')
     m = LM(b'1\n', hook=True)
     expect(m.call(PSYMS['pal_active'], count=20000) == 0 and m.call(PSYMS['pal_background'], count=20000) == 0 and all(m.call(PSYMS['pal_map'], a0=c, count=20000) == c for c in words)
            and m.color(m.style(color=BLACK)) == BLACK and m.timers != [], 'Tinted + Neutral is Black: inactive, every colour as it is (the setting is still saved: one timer)')
@@ -1139,8 +1139,8 @@ def rest_glyph_tests(ctx):
     expect(all(LM().image(nm, 8, 8, glyph) == glyph for nm in ('fo_ic_sd', 'pod_ic_usbmode', 'fo_ic_file')), 'Neutral: the Folders glyphs are untouched')
     expect(all(LM(acc=b'%d\n' % i).image(nm, 8, 8, glyph) == [L.accent_pixel('glyph', p, ac) for p in glyph] for i, ac in enumerate(L.ACCENTS[1:], 1) for nm in ('fo_ic_sd', 'pod_ic_usbmode', 'fo_ic_file')), 'each accent: the Folders glyphs are the accent')
     m = LM(acc=b'1\n')
-    expect(L.accent_kind('pod_ic_rd_art') is None and all(LM(acc=b'%d\n' % i).image('pod_ic_rd_art', 8, 8, glyph) == glyph for i in range(1, 7)), 'the Radio placeholder art pod_ic_rd_art stays neutral under every accent')
-    expect(L.accent_kind('pod_ic_trash_red') is None and all(LM(acc=b'%d\n' % i).image('pod_ic_trash_red', 8, 8, glyph) == glyph for i in range(1, 7)), 'the destructive rows\' red trash pod_ic_trash_red stays red under every accent')
+    expect(L.accent_kind('pod_ic_rd_art') is None and all(LM(acc=b'%d\n' % i).image('pod_ic_rd_art', 8, 8, glyph) == glyph for i in range(1, 8)), 'the Radio placeholder art pod_ic_rd_art stays neutral under every accent')
+    expect(L.accent_kind('pod_ic_trash_red') is None and all(LM(acc=b'%d\n' % i).image('pod_ic_trash_red', 8, 8, glyph) == glyph for i in range(1, 8)), 'the destructive rows\' red trash pod_ic_trash_red stays red under every accent')
     expect(all(m.image(nm, 8, 8, glyph) == glyph for nm in ('pod_sw0', 'pod_sw3', 'pod_chev')), 'the swatches and the chevron stay as they are at rest')
     # the Library tiles: the #1C1C1E square stays exactly, white is the accent, the antialiased glyph edge and the square's alpha edge blend
     tp = [(28, 28, 30, 255), (255, 255, 255, 255), (142, 142, 142, 255), (28, 28, 30, 90), (28, 28, 30, 0), (255, 255, 255, 128), (29, 29, 31, 255), (200, 200, 200, 255)]

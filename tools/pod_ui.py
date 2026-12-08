@@ -2861,22 +2861,20 @@ DM_DISC_IMAGE = 'dm_disc'
 def daily():
     import pod_dailymix as D
     from mod_icons import SYNC_DM
-    sec = hidden(Widget('view', 0, 0, D.DM_W_VIEW, D.DM_SEC_H, [('name', 'pod_daily')]))
-    styled(sec, ('normal', 'disable', 'focused', 'pressed', 'over', 'selected'), 'bg_color', '#000000')
-    head = Widget('hscroll_label', D.DM_HEAD_X, D.DM_HEAD_TOP, D.DM_HEAD_W, D.DM_HEAD_H, [
-        ('name', 'pod_dm_head'), pod_i18n.text_prop('Made for You'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
-    for st in ('normal', 'disable', 'focused'):
-        styled(head, (st,), 'font_size', str(D.DM_HEAD_PX))
-        styled(head, (st,), 'text_color', SH_TITLE_RGB)
-        styled(head, (st,), 'text_align_h', 'left')
-        styled(head, (st,), 'text_align_v', 'middle')
-    card = Widget('view', D.DM_X, D.DM_TOP, D.DM_W, D.DM_H, [('name', 'pod_dm_card')])
-    styled(card, ('normal', 'disable', 'focused', 'pressed', 'over', 'selected'), 'bg_color', '#000000')
-    play = Widget('button', D.DM_X + D.DM_DISC_X, D.DM_TOP + D.DM_DISC_Y, D.DM_DISC, D.DM_DISC, [
-        ('name', 'pod_dm_play'), ('enable', 'true'), ('style', 'img_btn_style'),
-        ('style:pressed:icon', DM_DISC_IMAGE + '_down'), ('style:normal:icon', DM_DISC_IMAGE), ('style:over:icon', DM_DISC_IMAGE)])
-    busy = hidden(Widget('image', D.DM_BUSY_X, D.DM_BUSY_Y, D.DM_BUSY_PX, D.DM_BUSY_PX, [('name', 'pod_dm_busy'), ('image', SYNC_DM), ('draw_type', 'center')]))
-    sec.children = [head, busy, card, play]
+    sec = hidden(Widget('view', 0, 0, D.DM_W_VIEW, D.DM_HOME_SEC_H, [('name', 'pod_daily')]))
+    styled(sec, STATES, 'bg_color', '#000000')
+    head = hidden(Widget('hscroll_label', 0, 0, 1, 1, [('name', 'pod_dm_head')]))
+    card = Widget('view', D.DM_X, D.DM_HOME_TOP, D.DM_W, D.DM_HOME_H, [('name', 'pod_dm_card')])
+    styled(card, STATES, 'bg_color', '#000000')
+    styled(card, STATES, 'bg_image', 'dm_home')
+    styled(card, STATES, 'bg_image_draw_type', 'default')
+    busy = hidden(Widget('image', 284, D.DM_HOME_TOP + 9, 16, 16, [('name', 'pod_dm_busy'), ('image', SYNC_DM), ('draw_type', 'center')]))
+    sec.children = [head, card, busy]
+    for name, icon, x in D.DM_HOME_BUTTONS:
+        image = 'dm_home_' + icon
+        sec.children.append(Widget('button', D.DM_X + x, D.DM_HOME_TOP + D.DM_HOME_BUTTON_Y, D.DM_HOME_BUTTON_W, D.DM_HOME_BUTTON_H, [
+            ('name', name), ('enable', 'true'), ('style', 'img_btn_style'),
+            ('style:normal:icon', image), ('style:over:icon', image), ('style:pressed:icon', image + '_down')]))
     sec.children += style_labels((('pod_dm_title', D.DM_TITLE_PX, INK_RGB), ('pod_dm_sub', D.DM_SUB_PX, '#%02X%02X%02X' % D.SUB_RGB)))
     return sec
 
@@ -3003,9 +3001,9 @@ def build_folders_page(page):
     root.children.append(lv)
     root.children.append(nav_fade(shown=False))   # patch/folders.c shows it while yoffset > 0 (at rest it would darken the large title)
     root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
-    root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB),))
+    root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_sub', LIST_SUB_PX, SUB_RGB)))
     root.children.append(select_bar('sg_bar', [('sg_add', 'add'), ('sg_del', 'del')]))
-    root.children.extend(view_sort_card(sort_keys=pod_pages.FOLDERS_SORT_KEYS, act_keys=(VS_SEARCH_KEY, 'Select', 'Pin Folder'), act_glyphs=('pod_ic_vssearch', 'pod_ic_vsselect', 'pod_ic_vspin')))   # the "..." card: Select, Pin Folder / Unpin Folder (slot 8), then Name, Date Modified, Type (patch/folders.c offers rows 0..2 and 7, 8 where the level's folder can be pinned; Search and the view rows stay hidden)
+    root.children.extend(view_sort_card(sort_keys=pod_pages.FOLDERS_SORT_KEYS, act_keys=('Search Folders', 'Select', 'Pin Folder'), act_glyphs=('pod_ic_vssearch', 'pod_ic_vsselect', 'pod_ic_vspin')))   # the "..." card: Select, Pin Folder / Unpin Folder (slot 8), then Name, Date Modified, Type (patch/folders.c offers rows 0..2 and 7, 8 where the level's folder can be pinned; Search is offered inside directories; the view rows stay hidden)
     root.children.extend(row_menu())   # last: the long press sheets of a file (the track sheet) and of a folder (its five rows through rowmenu_open_rows; patch/folders.c)
     return root
 LP_DIM_RGB = DIM_RGB   # a covered row's name (patch/lupick.c): the grey of a row that cannot be chosen

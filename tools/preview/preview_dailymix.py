@@ -43,20 +43,12 @@ def disc(pressed=False):
 
 
 def card_image(s, tones, seed=SEED, loc='en_US', names=ARTISTS, pressed=False):
-    """The card as the device paints it: the art (rounded corners DM_R blended into black), the title lines, the artist lines, the glass disc."""
-    rows, a64 = D.art(tones, seed)
-    im = D.to_image(rows).convert('RGBA')
-    k = 4
-    mask = Image.new('L', (D.DM_W * k, D.DM_H * k), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, D.DM_W * k - 1, D.DM_H * k - 1), radius=D.DM_R * k, fill=255)
-    out = Image.new('RGBA', im.size, (0, 0, 0, 255)); out.paste(im, (0, 0), mask.resize(im.size, Image.LANCZOS))
-    lines = D.title_lines(D.tr(loc, 'Daily Mix'))
-    boxes = [D.DM_TITLE_Y1, D.DM_TITLE_Y2][-len(lines):]
-    for line, by in zip(lines, boxes):
-        s.text(out, D.DM_PAD, by + D.DM_TITLE_PITCH / 2, s.clip(line, D.DM_TITLE_PX, D.DM_TITLE_W), D.DM_TITLE_PX, D.TITLE_RGB)
-    for i, line in enumerate(D.artist_lines(lambda t: width(s, t, D.DM_SUB_PX), names, loc)):
-        s.text(out, D.DM_PAD, D.DM_SUB_Y + i * D.DM_SUB_PITCH + D.DM_SUB_PITCH / 2, line, D.DM_SUB_PX, D.SUB_RGB)
-    out.alpha_composite(disc(pressed), (D.DM_DISC_X, D.DM_DISC_Y))
+    """The reference card and real native button assets, in device coordinates."""
+    out = Image.open(os.path.join(M.PNG, 'dm_home.png')).convert('RGBA')
+    for _, name, x in D.DM_HOME_BUTTONS:
+        suffix = '_down' if pressed and name == 'shuffle' else ''
+        icon = Image.open(os.path.join(M.PNG, 'dm_home_' + name + suffix + '.png')).convert('RGBA')
+        out.alpha_composite(icon, (x, D.DM_HOME_BUTTON_Y))
     return out
 
 
@@ -64,11 +56,10 @@ def work_images(s): return M.PNG
 
 
 def section_image(s, tones, seed=SEED, loc='en_US', names=ARTISTS, busy=False):
-    """The Home list's new section (310 x DM_SEC_H): the header exactly as the Recently Played one, the card at (12, 44), DM_BOTTOM of air; `busy`: the job-running mark (pod_dm_busy) at the header's right end."""
-    im = Image.new('RGBA', (D.DM_W_VIEW, D.DM_SEC_H), (0, 0, 0, 255))
-    s.text(im, D.DM_HEAD_X + 2, D.DM_HEAD_TOP + D.DM_HEAD_H / 2, s.clip(D.tr(loc, 'Made for You'), D.DM_HEAD_PX, D.DM_HEAD_W - 4), D.DM_HEAD_PX)
-    im.alpha_composite(card_image(s, tones, seed, loc, names), (D.DM_X, D.DM_TOP))
-    if busy: im.alpha_composite(Image.open(os.path.join(work_images(s), M.SYNC_DM + '.png')).convert('RGBA'), (D.DM_BUSY_X, D.DM_BUSY_Y))
+    """The new home card, with a busy indicator only while regenerating."""
+    im = Image.new('RGBA', (D.DM_W_VIEW, D.DM_HOME_SEC_H), (0, 0, 0, 255))
+    im.alpha_composite(card_image(s, tones, seed, loc, names), (D.DM_X, D.DM_HOME_TOP))
+    if busy: im.alpha_composite(Image.open(os.path.join(work_images(s), M.SYNC_DM + '.png')).convert('RGBA'), (284, D.DM_HOME_TOP + 9))
     return im
 
 

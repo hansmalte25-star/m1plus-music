@@ -96,7 +96,7 @@ unsigned light_flip(unsigned c) {
 #define ACC_NEUTRAL_WORD 0xffeceeeeu /* Neutral's fill, #EEEEEC (not an accent: nothing is mapped) */
 static const unsigned acc_word[ACC_COUNT] = {
     ACC_NEUTRAL_WORD, RGBW(ACC_RED),    RGBW(ACC_ORANGE),    RGBW(ACC_GREEN),
-    RGBW(ACC_TEAL),   RGBW(ACC_PURPLE), RGBW(ACC_CHAMPAGNE),
+    RGBW(ACC_TEAL),   RGBW(ACC_PURPLE), RGBW(ACC_CHAMPAGNE), RGBW(ACC_PINK),
 };
 
 static void pal_load(void);

@@ -72,7 +72,7 @@ def ink(c):
 
 
 BACKGROUNDS = ('black', 'tinted', 'light')   # Tinted needs an accent (with Neutral it is Black); Light is not offered in the picker
-ACCENTS = ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne')   # the saved index is the position here (patch/palette.c pal_accent)
+ACCENTS = ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne', 'pink')   # the saved index is the position here (patch/palette.c pal_accent)
 ACCENT_RGB = {a: tuple(C['ACC_' + a.upper()].to_bytes(3, 'big')) for a in ACCENTS[1:]}
 NEUTRAL_FILL = (0xEE, 0xEE, 0xEC)   # what the swatch of Neutral shows: today's #EEEEEC fill
 

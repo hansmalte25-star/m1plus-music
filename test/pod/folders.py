@@ -23,7 +23,7 @@ SHOWLIST, G_CLASS, SEL_VEC, NAV_TITLE, TMP = (pod.DATA[k][0] for k in ('PDEQ_SHO
 UI = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_folders.bin') if WORK else None
 T_LIST, T_SD, T_OTG, T_DIR, T_FILE = 1, 2, 3, 4, 8
 WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'btn_play', 'btn_shuffle', 'sg_add', 'sg_del', 'label_title', 'sg_title', 'label_status',
-           'label_row_title', 'sg_bar', 'img_nb_fade', 'vs_item8', 'vs_label8', 'vs_glyph8') + VS_WIDGETS   # (slot 8: Pin Folder)
+           'label_row_title', 'label_row_sub', 'sg_bar', 'img_nb_fade', 'vs_item8', 'vs_label8', 'vs_glyph8') + VS_WIDGETS   # (slot 8: Pin Folder)
 ICONS = ('pod_ic_folders', 'fo_ic_sd', 'pod_ic_usbmode', 'pod_ic_cdripper', 'pod_ic_playlists', 'fo_ic_file', 'pod_ic_nowplaying')
 ROOT = [(T_SD, 'SD', '/mnt/mmc'), (T_OTG, 'OTG', '/mnt/usb'), (T_SD, 'CD Library', '/mnt/mmc/Ripper')]
 TREE = {
@@ -270,8 +270,8 @@ def asset_tests(ctx):
            and (F['FO_MARK_X_CHEV'], F['FO_TEXT_END_CHEV']) == (MARK_X_CHEV, TEXT_END_CHEV) and F['FO_TEXT_END_CHEV'] <= F['FO_MARK_X_CHEV'] and F['FO_MARK_X_CHEV'] + F['FO_ICON'] + 8 <= F['FO_CHEV_X'] + 2
            and (F['FO_COVER'], F['FO_COVER_X'], F['FO_COVER_Y']) == (40, 8, 6) and F['FO_TEXT_Y'] == (ROW - O['LIST_TITLE_H']) // 2,
            'the geometry: the plain list starts under the large title, the names end before the wave, the wave before the chevron')
-    expect(all(f(n) is None for n in ('label_row_sub',)) and f('sg_title').x == O['SG_TITLE_X'] == 12 and f('btn_play').x == O['SG_PILL_X0'] == 10,
-           'one line a row: no second text style; the large title and the pills are at the Songs page\'s x (12, 10)')
+    expect(f('label_row_sub') is not None and f('sg_title').x == O['SG_TITLE_X'] == 12 and f('btn_play').x == O['SG_PILL_X0'] == 10,
+           'normal rows use one line; search results also have a path style; the large title and the pills are at the Songs page\'s x (12, 10)')
 
 
 def open_tests(ctx):
@@ -605,10 +605,10 @@ def order_tests(ctx):
     expect(shown(m) == ORDERS[(0, 0)], f'no folders-sort: Name A-Z, folders first, digit runs by value, case folded ({shown(m)})')
     expect(m.statx_paths == [], 'Name reads no modification time')
     click(m, 'btn_more')
-    expect(vis(m, 'vs_scrim') == (1, 1) and vis(m, 'vs_card') == (1, 1) and [vis(m, f'vs_item{i}') for i in (7, 8, 0, 1, 2)] == [(1, 1)] * 5 and [vis(m, f'vs_item{i}') for i in (3, 4, 5, 6)] == [(0, 0)] * 4,
-           'the \"...\" opens the card: Select, Pin Folder, Name, Date Modified, Type; the fourth sort row, Grid, List and Search are hidden')
-    expect(ticked(m) == [0] and sub(m, 0) == ['A–Z'] and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass5' for st in ('normal', 'pressed', 'over')) and vis(m, 'vs_hair')[0] == 1,
-           'Name is ticked with A–Z under it; five rows in vs_glass5 with the one hairline under Pin Folder')
+    expect(vis(m, 'vs_scrim') == (1, 1) and vis(m, 'vs_card') == (1, 1) and [vis(m, f'vs_item{i}') for i in (6, 7, 8, 0, 1, 2)] == [(1, 1)] * 6 and [vis(m, f'vs_item{i}') for i in (3, 4, 5)] == [(0, 0)] * 3,
+           'the \"...\" opens the card: Search, Select, Pin Folder, Name, Date Modified, Type; the fourth sort row, Grid and List are hidden')
+    expect(ticked(m) == [0] and sub(m, 0) == ['A–Z'] and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass6' for st in ('normal', 'pressed', 'over')) and vis(m, 'vs_hair')[0] == 1,
+           'Name is ticked with A–Z under it; six rows in vs_glass6 with the one hairline under Pin Folder')
     # each row, then the ticked row again
     for k, (first, second) in enumerate((('A–Z', 'Z–A'), ('Newest First', 'Oldest First'), ('A–Z', 'Z–A'))):
         m = fresh()
@@ -677,9 +677,9 @@ def order_tests(ctx):
         m.statx_paths.clear(); tap_row(m, shown(m).index('Big'))
         names = shown(m)
         click(m, 'btn_more')
-        expect(vis(m, 'vs_item1') == (0, 0) and [vis(m, f'vs_item{i}')[0] for i in (7, 8, 0, 2)] == [1, 1, 1, 1] and names[:3] == ['Dir', 'f0000.mp3', 'f0001.mp3'] and m.statx_paths == []
-               and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass4',
-               f'{big} entries: no Date Modified row (four rows with Pin Folder, vs_glass4), shown by Name, nothing stat-ed ({names[:3]})')
+        expect(vis(m, 'vs_item1') == (0, 0) and [vis(m, f'vs_item{i}')[0] for i in (6, 7, 8, 0, 2)] == [1, 1, 1, 1, 1] and names[:3] == ['Dir', 'f0000.mp3', 'f0001.mp3'] and m.statx_paths == []
+               and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass5',
+               f'{big} entries: no Date Modified row (five rows with Search and Pin Folder, vs_glass5), shown by Name, nothing stat-ed ({names[:3]})')
     finally:
         TREE['/mnt/mmc'].pop(0); del TREE['/mnt/mmc/Big']
     # the root has no card and Now Playing is the disc; a level of a playlist file has Select only and keeps its order
@@ -1285,7 +1285,7 @@ def pin_tests(ctx):
     tr = lambda m, k: [utf8(c[2]) for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'vs_label{k}']][-1:]
     m.calls.clear(); click(m, 'btn_more')
     expect([vis(m, f'vs_item{i}') for i in (7, 8)] == [(1, 1)] * 2 and tr(m, 8) == ['Pin Folder'] and m.props.get((m.widgets['vs_glyph8'], 'image')) == 'pod_ic_vspin'
-           and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass5' and vis(m, 'vs_hair')[0] == 1, f'the card offers Select, Pin Folder, the three orders ({tr(m, 8)})')
+           and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass6' and vis(m, 'vs_hair')[0] == 1, f'the card offers Select, Pin Folder, the three orders ({tr(m, 8)})')
     m.calls.clear(); click(m, 'vs_item8')
     expect(pinned(m) == [MUSIC] and vis(m, 'vs_card') != (1, 1) and 'toast' not in m.names(), 'Pin Folder pins the folder the level lists (the parent of its records), silent; the card closes')
     m.calls.clear(); click(m, 'btn_more')

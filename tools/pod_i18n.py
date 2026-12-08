@@ -1759,6 +1759,12 @@ TEXT = dict([
        'Turquesa', 'Turchese', 'เขียวอมฟ้า', 'Morski', 'Бирюзовый', 'Бірюзовий'),
     _t('Purple', '紫色', '紫色', 'パープル', '퍼플', 'Violet', 'Violett',
        'Morado', 'Viola', 'ม่วง', 'Fioletowy', 'Фиолетовый', 'Фіолетовий'),
+    _t('Pink', '粉色', '粉色', 'ピンク', '분홍색', 'Rose', 'Pink',
+       'Rosa', 'Rosa', 'ชมพู', 'Różowy', 'Розовый', 'Рожевий'),
+    _t('Folder search limited', '文件夹搜索受限', '資料夾搜尋受限', 'フォルダ検索に制限があります', '폴더 검색 제한', 'Recherche de dossiers limitée', 'Ordnersuche begrenzt',
+       'Búsqueda de carpetas limitada', 'Ricerca cartelle limitata', 'จำกัดการค้นหาโฟลเดอร์', 'Ograniczone wyszukiwanie folderów', 'Поиск папок ограничен', 'Пошук папок обмежено'),
+    _t('Search Folders', '搜索文件夹', '搜尋資料夾', 'フォルダを検索', '폴더 검색', 'Chercher des dossiers', 'Ordner suchen',
+       'Buscar carpetas', 'Cerca cartelle', 'ค้นหาโฟลเดอร์', 'Szukaj folderów', 'Поиск папок', 'Пошук папок'),
     _t('Champagne', '香槟色', '香檳色', 'シャンパン', '샴페인', 'Champagne', 'Champagner',
        'Champán', 'Champagne', 'แชมเปญ', 'Szampański', 'Шампань', 'Шампань'),
     # The Songs page (patch/songs.c): the select mode's navbar ("N Selected", the Select All text button) and its

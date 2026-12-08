@@ -224,7 +224,7 @@ void menu_plain_paint(void *sv) { mn_plain_paint(sv); } /* patch/pulldown.c: its
  * height set here: any relayout leaves the page as it is.
  *
  * The Home pins (patch/pins.c), PIN_H(1 or 2) high, are the first child while visible: the rows start below them (y = the pins' height + row x 52).
- * The menu's list has three more non-row children (the Home instance's): the Daily Mix section (patch/dailymix.c), DM_SEC_H high, which follows the shown rows (below Extras:
+ * The menu's list has three more non-row children (the Home instance's): the Daily Mix section (patch/dailymix.c), DM_HOME_SEC_H high, which follows the shown rows (below Extras:
  * the rows keep their places, the section sits at y = shown rows x 52 while it is visible), the Recently Played shelf (patch/recent.c), one to three rows of covers high
  * (its own height), right after the section, and the trailing spacer row pod_pad (the mini player bar's padding), the last child, after the shelf. All three are skipped
  * by the layouter while hidden. The list keeps its scroll position (clamped to the new
@@ -258,8 +258,8 @@ static int mn_arrange(void *win, int extras) {
     shelf_h = shelf && widget_get_visible(shelf)
                   ? widget_get_prop_int(shelf, "h", SH_HMAX)
                   : 0; /* its own height: one to three rows of covers (patch/recent.c sets it) */
-    daily_h = daily && widget_get_visible(daily) ? widget_get_prop_int(daily, "h", DM_SEC_H)
-                                                 : 0; /* the card's section: a fixed DM_SEC_H */
+    daily_h = daily && widget_get_visible(daily) ? widget_get_prop_int(daily, "h", DM_HOME_SEC_H)
+                                                 : 0; /* the card's section: a fixed DM_HOME_SEC_H */
     if (extras) { /* the rows the menu does not show and the list did not turn off, in the fixed Extras order, under the headers of their groups; the others hidden, last */
         for (i = 0; i < POD_EXTRAS_GROUPS; i++)
             hdr[i] = mn_find(win, "pod_hdr", i); /* (a missing header: that group has none) */

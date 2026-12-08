@@ -7,7 +7,7 @@ A song is a dict: path, artist, album (str), plays (the Most Played count, 0 if 
 when it is not among the last 100), fav (a favourite).
 
   score    MIX_W_PLAYS * lg(plays) + MIX_W_ARTIST * lg(the artist's plays over the whole library) + novelty + favourite - recent + jitter(seed, path)
-  select   nothing under MIX_MIN_LIB songs; else MIX_SONGS songs, best score first, at most MIX_PER_ARTIST of one artist and MIX_PER_ALBUM of one album
+  select   nothing under MIX_MIN_LIB songs; else 5 known and 20 discovery songs when available, prefer paths outside the previous manual mix, then best score; at most MIX_PER_ARTIST of one artist and MIX_PER_ALBUM of one album
            (loosened to MIX_PER_ARTIST2 / MIX_PER_ALBUM2, then no limit, while the mix is short; an untagged artist or album is the song's folder); then a
            seeded shuffle and a pass that pulls apart two songs of one artist side by side
 """
@@ -92,8 +92,8 @@ def score(s, artist_total, seed):
     return v + jitter(seed, cc_fnv(s['path']))
 
 
-def select(songs, seed):
-    """The indices of the mix's songs in play order: none for a library under MIN_LIB songs, else SONGS (the limits loosen while the mix is short)."""
+def select(songs, seed, previous=()):
+    """Song indices in play order; 5 known / 20 discovery when feasible. Previous paths are disfavoured within each quota and diversity tier."""
     n = len(songs)
     if n < MIN_LIB: return []
     art = [tag_hash(s['artist'], s['path']) for s in songs]
@@ -101,17 +101,22 @@ def select(songs, seed):
     total = {}
     for s, a in zip(songs, art): total[a] = min(65535, total.get(a, 0) + min(s['plays'], 65535))
     sc = [score(s, total[a], seed) for s, a in zip(songs, art)]
+    known = [bool(s["plays"] or s["recpos"] is not None or s["fav"]) for s in songs]
+    nk = sum(known)
+    target = max(min(O["MIX_KNOWN"], nk), SONGS - (n - nk))
+    old = set(previous)
     ca, cb, used, picks, lvl = [0] * n, [0] * n, [False] * n, [], 0
     while len(picks) < SONGS:
         best = -1
         for i in range(n):
-            if used[i] or ca[i] >= CAPS[lvl][0] or cb[i] >= CAPS[lvl][1]: continue
-            if best < 0 or sc[i] > sc[best]: best = i
+            if used[i] or ca[i] >= CAPS[lvl][0] or cb[i] >= CAPS[lvl][1] or known[i] != (len(picks) < target): continue
+            if best < 0 or (songs[i]["path"] not in old, sc[i]) > (songs[best]["path"] not in old, sc[best]): best = i
         if best < 0:
             if lvl == len(CAPS) - 1: break
             lvl += 1
             continue
         used[best] = True; picks.append(best)
+        if len(picks) == target: lvl = 0
         for i in range(n):
             if art[i] == art[best]: ca[i] += 1
             if alb[i] == alb[best]: cb[i] += 1

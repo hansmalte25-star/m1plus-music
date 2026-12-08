@@ -5,34 +5,13 @@
 (`DAILY`), models `tools/pod_dailymix.py` and `tools/pod_mix.py`, constants `DM_*`, `MIX_*`, `DP_*`
 in `offsets.inc`, texts in `pod_i18n.py`.
 
-The Home menu shows a Made for You card above Recently Played: generated gradient art, the mix
-title and artists, and a play disc. A tap opens the detail page; the disc plays. The mix is a file
-of song paths, regenerated from listening history once a day. It becomes a stock playlist only when
-the user saves a copy with the detail page's Add disc.
+The Home menu shows a Daily Mix card above Recently Played. Its black frame, heading, German subtitle and three coloured tiles reproduce the supplied design at native display size. The **Playlist** tile opens the existing mix page, **Shuffle** starts the current mix in random order, and **Remix** regenerates it in place. The mix is a file of song paths and becomes a stock playlist only when explicitly saved from the detail page.
 
-No stock hook and no boot work. Window and widget events and a page-owned timer drive the job and
-the card.
+No new stock hook or boot work. Widget events and the existing Home timer drive the job.
 
 ## Layout
 
-The section `pod_daily` is a `view` 310 wide (`SH_W`) in `pod_scrollview` between the last shown
-row and `pod_shelf` ([recent](recent.md)). It is hidden and insensitive in the asset, shown when a
-mix exists and the switch is on, height `DM_SEC_H` 272.
-
-| part | geometry |
-|---|---|
-| header `pod_dm_head` | label at (10, 17), 269 x 22 (stops 6 px before the busy mark), 20 px white, key `Made for You`; same air as "Recently Played" |
-| busy mark `pod_dm_busy` | 16 x 16 image at (285, 20), `dm_sync` (the status bar's sync glyph, `#AAAAAA`), hidden in the asset, static. Shown while a job runs |
-| card `pod_dm_card` | `view` 296 x 220 at (12, 44), the width of the shelf's two covers. It paints art and text itself and takes the taps |
-| corners | 12 px (`DM_R`), blended into black once in the bitmap |
-| art | 296 x 220 RGBA bitmap, opaque, 260 KB, made by the generator below |
-| title | "Daily Mix", two lines, 36 px white, x 18, boxes 38 high at y 84 / 122, 260 wide. Split at the first space; a title without a space (Tagesmix, 每日精选) is one line on the bottom box |
-| artists | up to 2 lines, 16 px `#EBEBEB`, x 18, y 164 / 184, 204 wide: "A, B, C and more", at most 3 names (`DM_MAX_NAMES`), fewer when it would not wrap into 2 lines; if not even one name fits, its text is wrapped and cut with an ellipsis |
-| disc `pod_dm_play` | stock `button`, 48 x 48 at (246, 202), glass (`dm_disc`, `_down`), white play glyph. A later sibling of the card, so it gets its own hit area |
-| below | `DM_BOTTOM` 8 |
-
-The busy mark is not shown for a card's first mix: it is a child of the hidden section. Only jobs
-that replace a mix show it.
+`pod_daily` is 310 x 142, hidden and insensitive until a mix exists and the switch is on. The 296 x 126 reference background `dm_home` sits at (12,8), with three 88 x 49 native buttons at section x 22, 116 and 210, y 74. The background and normal/pressed tile PNGs are kept in `assets/daily-home`, copied by `mod_icons.py` into the image asset set. The subtitle and labels intentionally remain German/English exactly as in the supplied reference. The clipped bottom frame is reconstructed; the green proposal annotation is excluded. The old gradient art generator and file format are retained for the detailed playlist page and existing cache behaviour. The busy mark shows in the card's upper right while the job runs.
 
 ## Files
 
@@ -110,9 +89,8 @@ novelty (60 never played, 30 played once) + 50 if a favourite - 160 x (100 - pos
 a song among the last 100 played + a seeded jitter of 0..127`, with `lg(n) = 16 log2(1 + n)` in
 fixed point.
 
-- Selection is **25 songs** (`MIX_SONGS`), best score first, at most 2 songs of one artist and 2
-  of one album (names compared with ASCII case folded). Then a seeded Fisher-Yates shuffle and one
-  pass that pulls apart two songs of one artist side by side.
+- Selection is **25 songs: 5 known, 20 discovery**. Known means positive Most Played count, membership in Recently Played, or a favourite. Discovery means none of those signals. If one group has too few songs, fill from the other. The device's own history is the only evidence of prior listening. The existing per-artist and per-album limits loosen separately for each quota; the seeded shuffle and neighbour separation remain. Missing files are dropped by the existing copy phase, so the resulting shorter mix may deviate from the ratio.
+- Manual Remix changes the seed and prefers tracks absent from the previous mix within each diversity-limit tier and quota. Repeated taps during a manual job are coalesced. The counter wraps after 255 rather than freezing.
 - **Threshold:** a library under `MIX_MIN_LIB` (50) playable songs gets no mix and no card.
 - **Thin libraries loosen:** when the limits leave the mix under 25, they go to 4 per artist and
   3 per album (`MIX_PER_ARTIST2`, `MIX_PER_ALBUM2`), then to no limit, so 300 songs by 3 artists
@@ -186,10 +164,9 @@ and never at boot:
 
 ## Card taps
 
-- The card (`dm_on_down` / `up` / `abort`, never consuming, `RC_TAP_PX` 10 as the shelf) opens the
-  Daily Mix page. A drag or an aborted press opens nothing. With no song of the mix left in the
-  library and on the card, the "Storage unavailable" message shows.
-- The disc plays from the first song with `dm_play_at`. The play mode is the user's.
+- Playlist or a tap on the card opens the Daily Mix page. Dragging or an aborted press does not open it.
+- Shuffle starts the mix in the existing stock Shuffle mode at a random song.
+- Remix requests generation on the existing Home timer without opening another page or starting playback. The previous mix stays available until the replacement commits; an interrupted manual job resumes when Home returns. The existing boot guard, storage and setting checks remain.
 
 ## Settings > Home Screen
 

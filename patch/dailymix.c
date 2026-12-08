@@ -2,23 +2,17 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * No stock function is hooked and nothing runs at boot, in the main loop or in paint but the card's own after-paint. Everything runs from the menu
+ * No stock function is hooked and nothing runs at boot or in the main loop. Everything runs from the menu
  * window's and the card's own widgets, their events and one page timer, as the Recently Played shelf (patch/recent.c) and the mini bar do.
  *
- * The card. dailymix_start looks the section up (pod_daily: the header "Made for You", the card pod_dm_card, the glass play disc pod_dm_play, two hidden
- * labels that carry the text styles), reads the Settings > Home Screen switch (DAILY_SET_FILE) and the mix file (MIX_FILE, strictly validated: any
- * deviation is "no mix") and shows the section (menu_daily in patch/menu.c: visible and sensitive together, the list keeps its place) when there is a
- * mix and the switch is on. DM_FIRST_MS later its one-shot reads the art file (MIX_ART_FILE, validated: size, magic, size fields, the art seed of the
- * mix file, the checksum) into a 296 x 220 bitmap; the card's after-paint draws the bitmap and the text (title in two lines, the top artists in up to
- * two), laid out once with the canvas' own font. Tapping the card opens the Daily Mix page (dp_*, below); the disc plays the mix from its first song (the queue, then Now Playing, as the
- * Shuffle page starts a song). The mix is the mix file: no stock table holds it, so the Playlists page never shows it, except the one-off copy the user saves with the page's Add disc (dp_save). Every file written is under
- * /mnt/mmc/.m1plus (the card carries its own mix; nothing is read or written while the card is not mounted) and never ends in .m3u or .m3u8 (the stock Import
- * reads only the card's _explaylist_data).
+ * The Home card is the reference design with three native buttons: Playlist opens the existing mix page, Shuffle starts it in random order,
+ * and Remix requests a new mix on the Home timer. The section remains hidden and insensitive until a valid mix and the enabled setting exist.
+ * The old art cache and file format stay intact for compatibility with the detailed playlist page. All mix writes remain on the mounted SD card.
  *
  * The mix. Once per calendar day, the first time the Home menu is in front DM_START_MS after it opened (never inside the boot guard's window), a job
  * runs on the page timer, one slice per tick (DM_TICK_MS), and the card shows yesterday's mix until it is ready. Stock lists are read through the Songs
  * page's own call, loadLocalClassList: the Most Played, Recently Played and Favourites lists and the library, each hashed into our own tables within
- * slices (the list is checked at every tick: a changed one ends the job); the score and the picks (tools/pod_mix.py is the model the test compares with);
+ * slices (the list is checked at every tick: a changed one ends the job); the score and the 5 known / 20 discovery picks (tools/pod_mix.py is the model the test compares with);
  * the picked records are copied after a second read of the library; the top albums' cover tones come from the tone cache of the album page or one cover
  * decode a tick; the art (the blob field, the scrim that gives the text 4.7:1, the dither) in DM_ROWS rows a tick; then the files: the mix file (the day, seed, tones, names and the songs' paths
  * in play order) and the art file. A job that fails or is cut short by the menu going away frees everything and writes nothing (the files come last); a failed day is not tried again until
@@ -39,9 +33,7 @@
 #include "dmart.h"
 
 #define P(r, off) (*(char **)((char *)(r) + (off)))
-#define DM_GREY 0xff1e1c1cu /* #1C1C1E (red lowest) */
 #define DM_TEXT 48 /* wide chars of a title line */
-#define DM_STEXT 160 /* wide chars of an artists line */
 #define DM_LINES 16 /* most lines a wrap may need before it is given up */
 #define DM_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8)
 #define DM_L_MIN 153 /* HLS lightness bounds of a prepared tone in 1/510: 0.30, 0.56 (colourful); 0.25, 0.66 (grey) */
@@ -161,7 +153,7 @@ typedef struct {
     int score;
     unsigned path, artist, album;
     unsigned short plays, idx;
-    unsigned char rec, fav, ca, cb, used;
+    unsigned char rec, fav, ca, cb, used, previous;
 } cand_t;
 typedef struct {
     unsigned char raw[REC_SIZE];
@@ -196,10 +188,11 @@ typedef struct {
     unsigned day, seed, aseed, regen;
     ht_t oft, fav, art;
     unsigned rec[DM_REC_MAX], nrec;
+    unsigned previous[MIX_SONGS], nprevious;
     cand_t *c;
     unsigned nc, nlib;
     unsigned short pick[MIX_SONGS];
-    unsigned npick, lvl; /* the picks; the step of the limits (dm_cap_*) */
+    unsigned npick, lvl, known_target; /* the picks; the step of the limits (dm_cap_*) */
     pick_t *pk; /* the picked records, copied (strings strdup'ed) */
     char name[DM_MAX_NAMES][DM_NAME];
     unsigned nname;
@@ -217,9 +210,9 @@ typedef struct {
 } job_t;
 
 static struct {
-    void *win, *card, *disc, *busy, *sec, *sv, *st_title, *st_sub;
+    void *win, *card, *disc, *playlist, *remix, *busy, *sec, *sv;
     unsigned timer;
-    int fg, on, shown, have, load, laid;
+    int fg, on, shown, have, load;
     unsigned t0;
     /* the mix as the file holds it */
     unsigned day, seed, aseed, regen, count;
@@ -232,11 +225,6 @@ static struct {
     int down, down_x, down_y;
     unsigned fail_day;
     unsigned char corner[DM_R * DM_R];
-    /* the text, laid out for the canvas' font */
-    unsigned tl[2][DM_TEXT];
-    int tn, tlen[2];
-    unsigned sl[DM_SUB_LINES][DM_STEXT];
-    int sn, slen[DM_SUB_LINES];
     job_t *job;
 } dm __attribute__((section(".scratch")));
 
@@ -784,9 +772,17 @@ static int dm_ph_lib(job_t *j) {
                 break;
             }
         c->fav = ht_slot(&j->fav, c->path, 0) != (unsigned short *)0;
+        for (i = 0; i < j->nprevious; ++i)
+            if (j->previous[i] == c->path) { c->previous = 1; break; }
         ht_add(&j->art, c->artist, c->plays);
     }
     if (j->pos >= lim) {
+        unsigned known = 0, target;
+        for (i = 0; i < j->nc; ++i)
+            if (j->c[i].plays || j->c[i].rec || j->c[i].fav) ++known;
+        target = known < MIX_KNOWN ? known : MIX_KNOWN;
+        if (j->nc - known < MIX_SONGS - target) target = MIX_SONGS - (j->nc - known);
+        j->known_target = target;
         dm_small = j->nc < MIX_MIN_LIB;
         if (dm_small) return 0; /* too few songs for a mix worth a card */
         j->lib = j->dq, j->lib_first = j->first,
@@ -836,8 +832,10 @@ static int dm_best(job_t *j) {
     unsigned i, ca = dm_cap_artist[j->lvl], cb = dm_cap_album[j->lvl];
     for (i = 0; i < j->nc; ++i) {
         const cand_t *c = &j->c[i];
-        if (c->used || c->ca >= ca || c->cb >= cb) continue;
-        if (best < 0 || c->score > j->c[best].score) best = (int)i;
+        int known = c->plays || c->rec || c->fav;
+        if (c->used || c->ca >= ca || c->cb >= cb || known != (j->npick < j->known_target)) continue;
+        if (best < 0 || c->previous < j->c[best].previous ||
+            (c->previous == j->c[best].previous && c->score > j->c[best].score)) best = (int)i;
     }
     return best;
 }
@@ -857,6 +855,7 @@ static int dm_ph_pick(job_t *j) {
         unsigned a = j->c[b].artist, al = j->c[b].album;
         j->c[b].used = 1;
         j->pick[j->npick++] = (unsigned short)b;
+        if (j->npick == j->known_target) j->lvl = 0;
         for (i = 0; i < j->nc; ++i) {
             if (j->c[i].artist == a) ++j->c[i].ca;
             if (j->c[i].album == al) ++j->c[i].cb;
@@ -1174,7 +1173,7 @@ static int dm_ph_commit(job_t *j) {
         j); /* (after the mix file: a failed mix file leaves yesterday's art file alone; a failed art file costs the next start a re-render) */
     if (!dm_load())
         return 0; /* the file read back is the state: day, seed, tones, names and the paths (a file the reader refuses is no mix) */
-    dm.have = 1, dm.laid = 0;
+    dm.have = 1;
     if (dm_ensure_bitmap()) dm_fill_bitmap(j->px);
     dm_apply();
     return 2;
@@ -1209,7 +1208,14 @@ static void dm_job_start(int art_only) {
             free(j);
             return;
         }
-        j->regen = j->manual ? (dm.have && dm.day == j->day ? (dm.regen < 255 ? dm.regen + 1 : 255) : 1) : 0;
+        j->regen = j->manual ? (dm.have && dm.day == j->day ? (dm.regen + 1) & 255u : 1) : 0;
+        if (j->manual && dm.have && dm.paths) {
+            const char *path = dm.paths;
+            for (k = 0; k < dm.count && k < MIX_SONGS; ++k) {
+                j->previous[j->nprevious++] = dm_path_hash(path);
+                path += strlen(path) + 1;
+            }
+        }
         j->seed = dm_seed_for(j->day, j->regen);
         j->phase = PH_OFT;
     }
@@ -1364,124 +1370,6 @@ static unsigned dm_subst(char *out, unsigned size, const char *tpl, const char *
     return (unsigned)(o - out);
 }
 
-/* The artists line for n names: "A, B, C and more" in the language (the two-name template applied name by name, then the "and more" one). */
-static unsigned dm_names_text(char *out, unsigned size, unsigned n) {
-    char acc[256], next[256];
-    unsigned i;
-    dm_copy(acc, sizeof acc, dm.name[0]);
-    for (i = 1; i < n; ++i) {
-        dm_subst(next, sizeof next, TR("%s, %s"), acc, dm.name[i]);
-        memcpy(acc, next, sizeof acc);
-    }
-    return dm_subst(out, size, TR("%s and more"), acc, "");
-}
-
-static void dm_set_sub(const unsigned *t, const unsigned *ls, const unsigned *le, int nl) {
-    int i;
-    for (i = 0; i < nl && i < DM_SUB_LINES; ++i) {
-        unsigned len = le[i] - ls[i];
-        if (len >= DM_STEXT) len = DM_STEXT - 1;
-        memcpy(dm.sl[i], t + ls[i], len * sizeof(unsigned));
-        dm.sl[i][len] = 0;
-        dm.slen[i] = (int)len;
-    }
-    dm.sn = nl < DM_SUB_LINES ? nl : DM_SUB_LINES;
-}
-
-/* The top-artists line: the most names (in order) whose "A, B, C and more" wraps into DM_SUB_LINES lines of DM_SUB_W; if not even one name does, the first
- * name's text wrapped as far as it goes, cut with an ellipsis on the last line (pod_dailymix.artist_lines). */
-static void dm_artist_lines(void *canvas) {
-    char utf[512];
-    unsigned wide[DM_STEXT * 2], ls[DM_LINES], le[DM_LINES], n, len, i;
-    int nl;
-    dm.sn = 0;
-    for (n = dm.nname < DM_MAX_NAMES ? dm.nname : DM_MAX_NAMES; n >= 1; --n) {
-        len = dm_names_text(utf, sizeof utf, n);
-        dm_wide(wide, DM_STEXT * 2, utf, len);
-        for (len = 0; wide[len]; ++len) {
-        }
-        nl = dm_wrap(canvas, wide, len, DM_SUB_W, DM_SUB_LINES, ls, le);
-        if (nl) {
-            dm_set_sub(wide, ls, le, nl);
-            return;
-        }
-    }
-    len = dm_names_text(utf, sizeof utf, 1);
-    dm_wide(wide, DM_STEXT * 2, utf, len);
-    for (len = 0; wide[len]; ++len) {
-    }
-    nl = dm_wrap(canvas, wide, len, DM_SUB_W, DM_LINES, ls, le);
-    if (!nl) { /* a unit wider than the line: the first name alone */
-        dm_wide(wide, DM_STEXT * 2, dm.name[0], strlen(dm.name[0]));
-        for (len = 0; wide[len]; ++len) {
-        }
-        ls[0] = 0, le[0] = len, nl = 1;
-    }
-    dm_set_sub(wide, ls, le, nl);
-    i = (unsigned)dm.sn - 1;
-    if (dm.slen[i] >= DM_STEXT - 1) dm.slen[i] = DM_STEXT - 2;
-    dm.sl[i][dm.slen[i]] = ELLIPSIS;
-    dm.sl[i][dm.slen[i] + 1] = 0;
-    dm.slen[i]++;
-    while (dm_w(canvas, dm.sl[i], (unsigned)dm.slen[i]) > DM_SUB_W && dm.slen[i] > 1) {
-        dm.sl[i][dm.slen[i] - 2] = ELLIPSIS;
-        dm.sl[i][dm.slen[i] - 1] = 0;
-        dm.slen[i]--;
-    }
-}
-
-/* The title "Daily Mix" in the player's language, split at its first space into two lines (a word without one is one line, on the bottom line's box). */
-static void dm_title_lines(void) {
-    const char *t = TR("Daily Mix"), *sp = t;
-    while (*sp && *sp != ' ') ++sp;
-    if (*sp == ' ') {
-        dm_wide(dm.tl[0], DM_TEXT, t, (unsigned)(sp - t));
-        dm_wide(dm.tl[1], DM_TEXT, sp + 1, strlen(sp + 1));
-        dm.tn = 2;
-    } else {
-        dm_wide(dm.tl[1], DM_TEXT, t, strlen(t));
-        dm.tn = 1;
-    }
-}
-
-static void dm_layout(void *canvas) {
-    int i;
-    dm_title_lines();
-    widget_prepare_text_style(dm.st_title, canvas);
-    for (i = 2 - dm.tn; i < 2; ++i) dm.tlen[i] = dm_fit(canvas, dm.tl[i], DM_TITLE_W);
-    widget_prepare_text_style(dm.st_sub, canvas);
-    dm_artist_lines(canvas);
-    dm.laid = 1;
-}
-
-/* The card's own EVT_AFTER_PAINT, in the card's coordinates: the bitmap (a flat grey until it is made) and the text. Nothing is made here. */
-static int dm_on_paint(void *ctx, void *e) {
-    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
-    int src[4], dst[4], rect[4], i;
-    (void)ctx;
-    if (!canvas || !dm.win || !dm.shown) return RET_OK;
-    if (dm.bmp) {
-        src[0] = 0, src[1] = 0, src[2] = DM_W, src[3] = DM_H;
-        dst[0] = 0, dst[1] = 0, dst[2] = DM_W, dst[3] = DM_H;
-        canvas_draw_image(canvas, dm.bmp, src, dst);
-    } else {
-        canvas_set_fill_color(canvas, DM_GREY);
-        canvas_fill_rect(canvas, 0, 0, DM_W, DM_H);
-    }
-    if (!dm.laid) dm_layout(canvas);
-    widget_prepare_text_style(dm.st_title, canvas);
-    for (i = 2 - dm.tn; i < 2; ++i) {
-        rect[0] = DM_PAD, rect[1] = i ? DM_TITLE_Y2 : DM_TITLE_Y1, rect[2] = DM_TITLE_W, rect[3] = DM_TITLE_PITCH;
-        if (dm.tlen[i]) canvas_draw_text_in_rect(canvas, dm.tl[i], (unsigned)dm.tlen[i], rect);
-    }
-    widget_prepare_text_style(dm.st_sub, canvas);
-    for (i = 0; i < dm.sn; ++i) {
-        rect[0] = DM_PAD, rect[1] = DM_SUB_Y + i * DM_SUB_PITCH, rect[2] = DM_SUB_W, rect[3] = DM_SUB_PITCH;
-        if (dm.slen[i]) canvas_draw_text_in_rect(canvas, dm.sl[i], (unsigned)dm.slen[i], rect);
-    }
-    return RET_OK;
-}
-
 /* ---------------------------------------------------------------------------
  * Touch: the card opens the page, the disc plays the mix
  */
@@ -1615,17 +1503,30 @@ static void dm_play_at(const char *const *paths, unsigned np, const char *want, 
     dm_rows_done();
 }
 
-/* From the first song (the card's disc). */
-static void dm_play(void) {
-    const char *paths[MIX_SONGS];
-    unsigned np = dm_paths(paths);
-    dm_play_at(paths, np, (const char *)0, 0, 0);
+/* Home tiles: Playlist opens the mix, Shuffle starts it, Remix queues a new job. */
+static void dm_kick(void);
+
+static int dm_on_playlist(void *ctx, void *e) {
+    (void)ctx; (void)e;
+    if (dm.win && dm.shown && dm.fg) dm_open();
+    return RET_OK;
 }
 
 static int dm_on_play(void *ctx, void *e) {
-    (void)ctx;
-    (void)e;
-    if (dm.win && dm.shown) dm_play();
+    const char *paths[MIX_SONGS];
+    (void)ctx; (void)e;
+    if (dm.win && dm.shown && dm.fg) {
+        unsigned np = dm_paths(paths);
+        dm_play_at(paths, np, (const char *)0, 0, 1);
+    }
+    return RET_OK;
+}
+
+static int dm_on_remix(void *ctx, void *e) {
+    (void)ctx; (void)e;
+    if (!dm.win || !dm.fg || !dm.shown || !dm.on || !m1_card_mounted() || !dailymix_can_regen()) return RET_OK;
+    if (!dm.job || dm.job->art_only || !dm.job->manual) dm_regen_req = 1;
+    dm_kick();
     return RET_OK;
 }
 
@@ -1760,7 +1661,6 @@ static int dm_on_foreground(void *ctx, void *e) {
     if (!dm.win || ctx != dm.win) return RET_OK;
     dm.fg = 1;
     dm.on = dailymix_setting();
-    dm.laid = 0;
     dm_apply();
     dm_kick();
     return RET_OK;
@@ -1775,18 +1675,19 @@ void dailymix_start(void *win) {
     dm.busy = widget_lookup(win, "pod_dm_busy", 1);
     dm.card = widget_lookup(win, "pod_dm_card", 1);
     dm.disc = widget_lookup(win, "pod_dm_play", 1);
+    dm.playlist = widget_lookup(win, "pod_dm_playlist", 1);
+    dm.remix = widget_lookup(win, "pod_dm_remix", 1);
     dm.sv = widget_lookup(win, "pod_scrollview", 1);
-    dm.st_title = widget_lookup(win, "pod_dm_title", 1);
-    dm.st_sub = widget_lookup(win, "pod_dm_sub", 1);
     dm.fg = 1;
-    if (!dm.sec || !dm.card || !dm.disc || !dm.sv || !dm.st_title || !dm.st_sub ||
+    if (!dm.sec || !dm.card || !dm.disc || !dm.sv || !dm.playlist || !dm.remix ||
         !widget_on(win, EVT_DESTROY, dm_on_destroy, win) || !widget_on(win, EVT_WINDOW_TO_BG, dm_on_background, win) ||
         !widget_on(win, EVT_WINDOW_TO_FG, dm_on_foreground, win) ||
-        !widget_on(dm.card, EVT_AFTER_PAINT, dm_on_paint, (void *)0) ||
         !widget_on(dm.card, EVT_POINTER_DOWN, dm_on_down, (void *)0) ||
         !widget_on(dm.card, EVT_POINTER_UP, dm_on_up, (void *)0) ||
         !widget_on(dm.card, EVT_POINTER_ABORT, dm_on_abort, (void *)0) ||
-        !widget_on(dm.disc, EVT_CLICK, dm_on_play, (void *)0)) {
+        !widget_on(dm.disc, EVT_CLICK, dm_on_play, (void *)0) ||
+        !widget_on(dm.playlist, EVT_CLICK, dm_on_playlist, (void *)0) ||
+        !widget_on(dm.remix, EVT_CLICK, dm_on_remix, (void *)0)) {
         dm_stop(); /* a handler that was registered finds no window of ours any more */
         return;
     }
@@ -1812,7 +1713,7 @@ void dailymix_start(void *win) {
  * No stock hook. Everything is freed with the window. The songs are the mix file's paths found in the library (copied: the stock list is replaced by every other query).
  */
 #define DP_AHEAD 2 /* rows loaded beyond the view in the scroll direction */
-#define DP_DESC_WIDE 160 /* wide chars of the description (DM_STEXT) */
+#define DP_DESC_WIDE 160 /* wide chars of the description */
 
 static struct {
     void *win, *lv, *sv, *view, *shuf, *play, *glyph, *add;

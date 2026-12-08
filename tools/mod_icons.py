@@ -120,7 +120,8 @@ DPAGE = ['dp_back', 'dp_back_down', 'dp_pill', 'dp_pill_down', 'dp_add', 'dp_add
 DP_BACK_PX, DP_BACK_GLYPH, DP_PILL_PX, DP_PILL_INK, DP_PILL_DOWN = 40, 20, (148, 40), AH_PLAY_INK, (0xD6, 0xD6, 0xD8)   # patch/offsets.inc DP_BACK_DISC, DP_PILL_H, DP_PLAY_W
 DP_ADD_GLYPH = 'plus'
 DP_ADDED_GLYPH = 'check'
-DAILY = ['dm_disc', 'dm_disc_down'] + DPAGE   # the Daily Mix card's play disc and the page's images (DPAGE) (patch/dailymix.c, tools/pod_ui.py): a 48 px glass disc with a 22 px white play glyph, one px right of centre (a triangle's weight sits left of its box)
+DM_HOME_ASSETS = ['dm_home'] + ['dm_home_' + n + suffix for n in ('playlist', 'shuffle', 'remix') for suffix in ('', '_down')]
+DAILY = DM_HOME_ASSETS + ['dm_disc', 'dm_disc_down'] + DPAGE   # the Daily Mix card's play disc and the page's images (DPAGE) (patch/dailymix.c, tools/pod_ui.py): a 48 px glass disc with a 22 px white play glyph, one px right of centre (a triangle's weight sits left of its box)
 DM_DISC_PX, DM_PLAY_GLYPH = 48, 22     # patch/offsets.inc DM_DISC, tools/pod_dailymix.py DM_PLAY_GLYPH
 # The iPod page's click wheel (patch/ipod.c, docs/modules/ipod.md): light/dark 220 px images, a ring with a 90 px centre button and the four labels drawn in; the corners are transparent
 # (the window's colour shows). IP_WHEEL_D / IP_HUB_R in patch/offsets.inc are these numbers (test/pod/ipod.py checks them).
@@ -177,7 +178,7 @@ CARD_TALL = 60   # the Presets page's rows (tools/pod_settings.py LIB_ROW_H): th
 CARD_TALL_IMAGES = [f'pod_cdl_{p}{d}' for p in CARD_PIECES for d in ('', '_down')]
 # The Accent picker's swatches (docs/modules/accent.md): a round disc of accent i (tools/palette.py ACCENTS' order; Neutral is today's #EEEEEC fill) where a row's glyph goes, SWATCH_PX in the glyph's canvas.
 SWATCH_PX = 20
-SWATCHES = [f'pod_sw{i}' for i in range(7)]
+SWATCHES = [f'pod_sw{i}' for i in range(8)]
 CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + SWATCHES + ['pod_sl_thumb', 'pod_xf_dots']
 # Find Cover & Lyrics' empty and failed states (docs/modules/onlineart.md): a muted grey glyph, ES_PX px, stroke 2, over the state's title (tools/pod_ui.py oa_es_icon; patch/onlineart.c names them)
 ES_ICONS = {'pod_es_timer': 'timer', 'pod_es_music': 'music', 'pod_es_image': 'image', 'pod_es_wifi': 'wifi-off', 'pod_es_calendar': 'calendar', 'pod_es_lock': 'lock', 'pod_es_plug': 'plug',
@@ -964,6 +965,8 @@ def generate_all(sizes):
     for n, pressed in PLAYALL.items(): f[n] = play_all_pill(pressed)
     for n, level in WIFI_LOCK.items(): f[n] = wifi_lock(level)
     f.update(album_images())
+    for n in DM_HOME_ASSETS:
+        f[n] = read_png(os.path.join(ROOT, "assets", "daily-home", n + ".png")).convert("RGBA")
     f.update(podcast_images())
     f.update(r3_images())
     return f

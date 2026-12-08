@@ -1247,6 +1247,10 @@
 #define DM_TOP 44
 #define DM_BOTTOM 8
 #define DM_SEC_H 272
+#define DM_HOME_TOP 8
+#define DM_HOME_H 126
+#define DM_HOME_SEC_H 142
+#define MIX_KNOWN 5
 #define DM_PAD 18
 #define DM_TITLE_PX 36
 #define DM_TITLE_PITCH 38
@@ -1908,13 +1912,14 @@
  * mix(black, accent, ACC_TINT %), the Now Playing progress fill (alpha kept) the accent. A test over the built tree proves no other style or payload colour is one. ACC_CARD is the settings
  * card colour (the pressed card piece becomes mix(ACC_CARD, accent, ACC_TINT %)); the image rules' end points: a fill image's pixels run from ACC_TRACK_R (the #333333 track) to ACC_FILL_R
  * (#EEEEEC fill), a switch's from ACC_FILL_R (track) down to ACC_KNOB_R (#141414 knob, white in an accent). */
-#define ACC_COUNT 7
+#define ACC_COUNT 8
 #define ACC_RED 0xff453a
 #define ACC_ORANGE 0xff9f0a
 #define ACC_GREEN 0x30d158
 #define ACC_TEAL 0x40c8e0
 #define ACC_PURPLE 0xbf5af2
 #define ACC_CHAMPAGNE 0xc8a96a
+#define ACC_PINK 0xff45e1
 #define ACC_TINT 22
 #define ACC_WASH 12  /* the Tinted background: a dark neutral colour (channels within LIGHT_SPREAD, none above ACC_DARK) takes this percent of the accent */
 #define ACC_DARK 0x40

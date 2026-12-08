@@ -724,7 +724,7 @@ static const char *const tape_theme_key[4] = {"Normal", "Chrome", "Metal", "Auto
 static const char *const record_key[VN_RECS] = {"Black", "Cover"};
 static const char *const vtheme_key[VN_THEMES] = {"Graphite", "Snow"};
 static const char *const accent_key[PAL_ACCENTS] = {
-    "Neutral", "Red", "Orange", "Green", "Teal", "Purple", "Champagne"}; /* tools/pod_pages.py ACCENT_VALUES */
+    "Neutral", "Red", "Orange", "Green", "Teal", "Purple", "Champagne", "Pink"}; /* tools/pod_pages.py ACCENT_VALUES */
 
 static void value_text(void *label, int kind) {
     char buf[64]; /* a preset name: PEQ_NAME */

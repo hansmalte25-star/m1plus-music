@@ -11,7 +11,7 @@ enum {
     PAL_TINTED = 2
 }; /* the effective background (Tinted needs an accent: Tinted + Neutral is Black) */
 /* The accent: the saved index (appearance-accent), in the order of tools/palette.py ACCENTS and the picker. Neutral is stock's colours. */
-enum { PAL_NEUTRAL = 0, PAL_RED, PAL_ORANGE, PAL_GREEN, PAL_TEAL, PAL_PURPLE, PAL_CHAMPAGNE, PAL_ACCENTS };
+enum { PAL_NEUTRAL = 0, PAL_RED, PAL_ORANGE, PAL_GREEN, PAL_TEAL, PAL_PURPLE, PAL_CHAMPAGNE, PAL_PINK, PAL_ACCENTS };
 
 /* The effective background and accent, and whether the palette changes anything at all (not Black + Neutral, and no kill switch or bad-boot note): the hooks are pass-throughs
  * while it is not. */

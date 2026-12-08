@@ -226,3 +226,7 @@ everything in it?" (that one wraps to at most three lines in all 13 languages). 
   stock state stays at that layer until the next open resets it.
 - The stock offset stack grows by one per open when the window is left by anything but Back at the
   root (stock does the same).
+
+## Search Folders
+
+Within a directory on the SD card, open `…` > Search Folders, enter one or more words and press Search. All visible directories under `/mnt/mmc` are searched recursively in small batches on a UI timer, without changing the stock directory list or writing to the card. Results show the folder name and relative path; a tap resets to the root and walks the stock directory records to the result. Back cancels the search and returns to the previous level. Search ignores case, Latin accents and apostrophes, and supports multiword substring matches. Hidden/system folders and symlinks are skipped. The search is bounded to 512 matches, 24 open levels and paths shorter than PIN_PATH (256 bytes including the terminator); a toast reports a limit. While searching, selection, long-press and playback pills are unavailable. Empty folders that the stock browser cannot enter still follow the stock empty-folder behavior.

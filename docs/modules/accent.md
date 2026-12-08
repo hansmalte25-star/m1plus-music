@@ -19,7 +19,7 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
 
 | File (`/mnt/data/m1plus/`) | Values |
 |---|---|
-| `appearance-accent` | one digit 0..6 (Neutral, Red, Orange, Green, Teal, Purple, Champagne); anything else or missing is Neutral |
+| `appearance-accent` | one digit 0..7 (Neutral, Red, Orange, Green, Teal, Purple, Champagne, Pink); anything else or missing is Neutral |
 | `appearance-background` | `0` Black, `1` Tinted, `2` Light, `3` Light Auto; others Black |
 
 - The Accent picker `m1plus_accent` has one check row per accent with a round swatch (`pod_sw<i>`;
@@ -33,7 +33,7 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
 
 **Neutral is the default and looks as it always did; no default is ever blue.** The accents:
 Red `#FF453A`, Orange `#FF9F0A`, Green `#30D158`, Teal `#40C8E0`, Purple `#BF5AF2`, Champagne
-`#C8A96A`. Neutral swatches and fills use `#EEEEEC`.
+`#C8A96A`, Pink `#FF45E1`. Neutral swatches and fills use `#EEEEEC`.
 
 | Role | With an accent |
 |---|---|
@@ -62,7 +62,7 @@ about 10. On the pressed card tint the lowest is Purple 3.61.
 | `pal_map(c)` | the one entry point: an accent's role colour, else the background (alpha kept) |
 | `pal_active()` | not Black + Neutral; hooks are pass-throughs while 0 |
 | `pal_background()`, `pal_accent()` | effective values (kill switch or bad-boot note give Black + Neutral) |
-| `pal_accent_set(i)`, `pal_accent_saved()` | the setter (0..6, atomic, applies at once; -1 on a bad index or failed save) and the saved index |
+| `pal_accent_set(i)`, `pal_accent_saved()` | the setter (0..7, atomic, applies at once; -1 on a bad index or failed save) and the saved index |
 | `pal_accent_color(i)`, `pal_fill()` | an accent as a colour word (swatches); the fills' colour now |
 | `pal_bg_mode()`, `pal_bg_set()`, `pal_light()`, `pal_tone()` | the background setting; the cover-tinted pages' tone |
 | `ui_ink(c)`, `ui_fill_color(canvas, c)` | the payload's own drawing: `pal_map` unless inactive or clear (alpha 0) |

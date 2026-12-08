@@ -46,6 +46,8 @@
 #include "upnext.h"
 #include "folders.h"
 #include "pins.h"
+#include "keyboard.h"
+#include "search.h"
 
 #define ROW POD_ROW_H /* the menu rows' pitch (52): one line a row */
 #define FO_ASSET "m1plus_folders"
@@ -84,6 +86,10 @@
 #define FO_NAME_MAX 160 /* bytes of a name kept (the tile keeps 47 characters anyway) */
 #define FO_DEPTH_MAX \
     PIN_PATH /* the most folder_back calls that clear the stock state: a pinned path (under PIN_PATH bytes, 2 or more a level) has fewer levels */
+#define FO_SEARCH_MAX 512 /* paths retained; bounded RAM */
+#define FO_SEARCH_DEPTH 24 /* open directory handles at once; no symlinks followed */
+#define FO_SEARCH_BATCH 48 /* directory entries per UI timer tick */
+#define FO_SEARCH_MS 30
 #define FO_PLAYING_MAX 32 /* rows in view are at most GRID_VIEW_H / ROW + 2 */
 
 /* The glyphs are the menu rows' images (pod_ic_folders, pod_ic_playlists, pod_ic_cdripper, pod_ic_nowplaying: the wave) and three of ours (tools/mod_icons.py FOLDER_ROWS) */
@@ -100,7 +106,7 @@ static struct {
     void *win, *view, *sv, *status, *title, *big, *fade, *back, *np;
     /* btn_select: the Select button in the "..." place on a playlist file's tracks (fo_direct) */
     void *btn_more, *btn_select, *btn_selall, *btn_play, *btn_shuffle, *btn_add, *btn_del, *bar;
-    void *st_title; /* hidden labels whose styles are the row's text styles */
+    void *st_title, *st_sub; /* hidden labels whose styles are the row's text styles */
     void *list; /* the stock list the index is of (*pdeq_showlist when valid) */
     void *first; /* its first record: with the size, tells a list another query replaced */
     unsigned count; /* its records */
@@ -110,6 +116,7 @@ static struct {
     int first_file; /* the record of the first one in the order shown, -1 for none */
     vs_t vs; /* the "..." card (patch/viewsort.c): Select, Name, Date Modified, Type */
     int menu; /* the card is open */
+    char query[KB_MAX + 1]; /* an independent SD search, never modifies stock records */
     int sort, rev; /* the saved order (FOLDERS_SORT_FILE): 0 Name, 1 Date Modified, 2 Type; rev = Z-A / Oldest First */
     int eff,
         eff_rev; /* the order this level is shown in: the saved one, or Name when the level is too big for Date Modified */
@@ -137,6 +144,20 @@ static struct {
     int pin_layer; /* the stock layer a Home pin opened the page at (fo_walk), 0 when the page opened from the menu or the walk did not reach: Back there leaves to Home */
 } fo __attribute__((section(".scratch")));
 
+static struct {
+    char **results;
+    unsigned n, depth, timer;
+    void *dirs[FO_SEARCH_DEPTH];
+    unsigned ends[FO_SEARCH_DEPTH];
+    char path[PIN_PATH];
+    int partial;
+} fsearch __attribute__((section(".scratch")));
+
+static void fo_walk(const char *path);
+static unsigned fo_under(const char *path, const char *dir);
+static void fo_search_clear(void);
+static void fo_search_pick(unsigned r);
+static unsigned fo_visible(void) { return fo.query[0] ? fsearch.n : fo.nvis; }
 static int fo_on_stale(const void *unused);
 static void fo_kick(void);
 static void fo_cap(void);
@@ -163,12 +184,12 @@ static int fo_root(void) { return *(int *)FOLDER_LAYER <= 1; } /* the list of st
 /* ---------------------------------------------------------------------------
  * Geometry: the large title (and the pills when the folder holds an audio file), then one ROW per shown record
  */
-static int fo_top(void) { return fo.nfile ? SG_TOP : FO_TOP_PLAIN; }
+static int fo_top(void) { return !fo.query[0] && fo.nfile ? SG_TOP : FO_TOP_PLAIN; }
 static int fo_row_y(int r) { return fo_top() + r * ROW; }
 static int fo_pad(void) {
     return fo.select ? SG_BAR_H : 0;
 } /* the bar covers the window's last SG_BAR_H rows: the list scrolls clear of it */
-static int fo_content(void) { return fo_top() + (int)fo.nvis * ROW + FO_END + fo_pad(); }
+static int fo_content(void) { return fo_top() + (int)fo_visible() * ROW + FO_END + fo_pad(); }
 
 static int fo_max_scroll(void) {
     int m = fo_content() - GRID_VIEW_H;
@@ -178,12 +199,12 @@ static int fo_max_scroll(void) {
 /* The row under content point y, -1 for the title block and the air below the last row. */
 static int fo_at(int y) {
     int r = (y - fo_top()) / ROW;
-    return y < fo_top() || r >= (int)fo.nvis ? -1 : r;
+    return y < fo_top() || r >= (int)fo_visible() ? -1 : r;
 }
 
 /* The rows [*r0, *r1] that touch the view (r1 < r0 for none). */
 static void fo_span(int *r0, int *r1) {
-    int s = fo_off(), n = (int)fo.nvis;
+    int s = fo_off(), n = (int)fo_visible();
     *r0 = s <= fo_top() ? 0 : (s - fo_top()) / ROW;
     *r1 = s + GRID_VIEW_H - 1 < fo_top() ? -1 : (s + GRID_VIEW_H - 1 - fo_top()) / ROW;
     if (*r1 > n - 1) *r1 = n - 1;
@@ -305,7 +326,11 @@ static void fo_pin_toggle(const char *path) {
 static unsigned fo_offers(void) {
     char path[PIN_PATH];
     unsigned m = VS_WITH_SELECT;
-    if (!fo_m3u()) m |= 1u << 0 | 1u << 2 | (fo_date_ok() ? 1u << 1 : 0);
+    if (fo.query[0]) return VS_WITH_SEARCH;
+    if (!fo_m3u()) {
+        m |= 1u << 0 | 1u << 2 | (fo_date_ok() ? 1u << 1 : 0);
+        if (fo.list && fo.count && fo_valid() && fo_under(fo_url(0), "/mnt/mmc")) m |= VS_WITH_SEARCH;
+    }
     if (fo_level_path(path, sizeof path)) m |= VS_WITH_ACT2;
     return m;
 }
@@ -541,7 +566,7 @@ static int fo_on_load(const void *unused) {
 }
 
 static void fo_kick(void) {
-    if (!fo.more_timer && fo.view && fo.cov && fo_next_load() >= 0)
+    if (!fo.query[0] && !fo.more_timer && fo.view && fo.cov && fo_next_load() >= 0)
         fo.more_timer = timer_add(fo_on_load, (void *)0, FO_LOAD_MS);
 }
 
@@ -584,11 +609,38 @@ static void fo_paint_rows(void *canvas) {
     }
 }
 
+/* Search rows use their own paths, not records of the stock deque. A relative path distinguishes duplicate names. */
+static void fo_paint_search(void *canvas) {
+    int r0, r1, r, off = fo_off();
+    fo_span(&r0, &r1);
+    widget_prepare_text_style(fo.st_title, canvas);
+    for (r = r0; r <= r1; ++r) {
+        int y = fo_row_y(r) - off, fresh;
+        grid_tile_t *t = grid_tile(&fo.g, r, r0 - 2, r1 + 2, &fresh);
+        const char *path = fsearch.results[r], *name = strrchr(path, '/');
+        if (fresh) grid_set(t, name ? name + 1 : path, path + 9, 0);
+        if (fo.press == r + 1) az_fill(canvas, 0, y, y + ROW - 1, FO_W, LIST_PRESS);
+        fo_blit(canvas, fo.ic[FO_I_FOLDER], FO_ICON, FO_ICON, FO_ICON_X, y + FO_ICON_Y);
+        fo_blit(canvas, fo.chev, POD_CHEV_W, POD_CHEV_H, FO_CHEV_X, y + (ROW - 1 - POD_CHEV_H) / 2);
+        az_fill(canvas, FO_TEXT_X, y + ROW - 1, y + ROW, FO_W - 10 - FO_TEXT_X, LIST_HAIR);
+        widget_prepare_text_style(fo.st_title, canvas);
+        grid_text(canvas, t, 0, FO_TEXT_X, y + 2, FO_CHEV_X - FO_TEXT_X - 6, LIST_TITLE_H, 0);
+        widget_prepare_text_style(fo.st_sub, canvas);
+        grid_text(canvas, t, 1, FO_TEXT_X, y + 27, FO_CHEV_X - FO_TEXT_X - 6, LIST_SUB_H, 0);
+    }
+}
+
 static int fo_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = fo_off();
     (void)ctx;
-    if (!canvas || !fo.view || !fo.g.tiles || !fo.nvis) return RET_OK;
+    if (!canvas || !fo.view || !fo.g.tiles || !fo_visible()) return RET_OK;
+    if (fo.query[0]) {
+        I(canvas, CANVAS_OY) += off;
+        fo_paint_search(canvas);
+        I(canvas, CANVAS_OY) -= off;
+        return RET_OK;
+    }
     if (!fo_valid()) { /* another query replaced the stock list: nothing of it is read; the page reads it again when it is on top */
         if (!fo.stale_timer) fo.stale_timer = timer_add(fo_on_stale, (void *)0, 100);
         return RET_OK;
@@ -603,11 +655,11 @@ static int fo_on_paint(void *ctx, void *e) {
  * The titles: the large one in the content, the small one in the navbar once the large one has scrolled away (and in an empty folder, where nothing scrolls)
  */
 static const char *fo_text(void) {
-    return fo_root() ? TR("Folders") : (const char *)FOLDER_TITLE;
+    return fo.query[0] ? fo.query : fo_root() ? TR("Folders") : (const char *)FOLDER_TITLE;
 } /* the root list says "Folders" (the stock title is the singular), a folder its name */
 
 static void fo_title_update(void) {
-    m1_title_set(fo.title, &fo.title_on, fo.noscroll || fo.select || !fo.nvis || m1_title_gone(fo_off(), 0));
+    m1_title_set(fo.title, &fo.title_on, fo.noscroll || fo.select || !fo_visible() || m1_title_gone(fo_off(), 0));
     /* The navbar's fade (an insensitive image, built hidden) is for rows passing under the bar: shown while the list is scrolled, hidden at rest, where it would darken
      * the large title. Never a touch target. */
     if (fo.fade) {
@@ -637,17 +689,18 @@ static int fo_on_scroll(void *ctx, void *e) {
  * Reading the stock list
  */
 static void fo_size(void) {
-    int h = fo.nvis ? fo_content() : GRID_VIEW_H;
+    int h = fo_visible() ? fo_content() : GRID_VIEW_H;
     widget_resize(fo.view, FO_W, h);
     widget_set_prop_int(fo.sv, "virtual_h", h);
 }
 
 /* The pills belong to a folder that holds an audio file; in select mode they stay, dim and dead (their disabled style). */
 static void fo_pills(void) {
-    widget_set_visible(fo.btn_play, fo.nfile != 0, 0);
-    widget_set_visible(fo.btn_shuffle, fo.nfile != 0, 0);
-    widget_set_sensitive(fo.btn_play, fo.nfile != 0 && !fo.select);
-    widget_set_sensitive(fo.btn_shuffle, fo.nfile != 0 && !fo.select);
+    int files = !fo.query[0] && fo.nfile != 0;
+    widget_set_visible(fo.btn_play, files, 0);
+    widget_set_visible(fo.btn_shuffle, files, 0);
+    widget_set_sensitive(fo.btn_play, files && !fo.select);
+    widget_set_sensitive(fo.btn_shuffle, files && !fo.select);
 }
 
 /* The stock list as the page shows it: the index of the shown records, the marks, the titles. keep: the scroll offset stays (a list read again); else the top. */
@@ -708,7 +761,7 @@ static void fo_load(int keep) {
 static int fo_on_stale(const void *unused) {
     (void)unused;
     fo.stale_timer = 0;
-    if (fo.view && fo.g.tiles && !fo_valid() && m1_is_top(fo.win)) {
+    if (!fo.query[0] && fo.view && fo.g.tiles && !fo_valid() && m1_is_top(fo.win)) {
         folder_reload();
         fo_load(1);
     }
@@ -733,7 +786,7 @@ static void fo_play(int rec, int how) {
 static int fo_on_play(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (fo.view && fo.first_file >= 0 && !fo.select) fo_play(fo.first_file, SO_IN_ORDER);
+    if (fo.view && !fo.query[0] && fo.first_file >= 0 && !fo.select) fo_play(fo.first_file, SO_IN_ORDER);
     return RET_OK;
 }
 
@@ -750,7 +803,7 @@ static void fo_shuffle(void) {
 static int fo_on_shuffle(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (fo.view && !fo.select) fo_shuffle();
+    if (fo.view && !fo.query[0] && !fo.select) fo_shuffle();
     return RET_OK;
 }
 
@@ -840,7 +893,7 @@ static void fo_toggle(int rec) {
 static void fo_menu(int on) {
     char path[PIN_PATH];
     fo.menu = on;
-    if (on && fo_level_path(path, sizeof path) &&
+    if (on && !fo.query[0] && fo_valid() && fo_level_path(path, sizeof path) &&
         fo.vs.label
             [VS_ACT2]) { /* Pin Folder / Unpin Folder: words and glyph follow the pins file, set before the card is fitted */
         widget_set_tr_text(fo.vs.label[VS_ACT2], pins_label_folder(path));
@@ -869,12 +922,147 @@ static int fo_on_scrim(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* Close open directory handles and release all result paths, including on Back or removal of the window. */
+static void fo_search_end(void) {
+    while (fsearch.depth) closedir(fsearch.dirs[--fsearch.depth]);
+}
+
+static void fo_search_clear(void) {
+    unsigned i;
+    m1_timer_stop(&fsearch.timer);
+    fo_search_end();
+    for (i = 0; i < fsearch.n; ++i) free(fsearch.results[i]);
+    free(fsearch.results);
+    memset(&fsearch, 0, sizeof fsearch);
+    fo.query[0] = 0;
+}
+
+static int fo_search_dir(const char *path, unsigned type) {
+    /* Linux dirent DT_DIR=4, DT_UNKNOWN=0. Never follow symlinks, even on a card with unknown types. */
+    unsigned sx[64];
+    if (type == 4) return 1;
+    if (type != 0) return 0;
+    return ft_statx(FO_AT_FDCWD, path, 0x100, 1, sx) == 0 && (sx[0] & 1) &&
+           ((sx[7] >> 0) & 0xf000) == 0x4000; /* stx_mode at byte 28; AT_SYMLINK_NOFOLLOW */
+}
+
+static void fo_search_layout(const char *status) {
+    m1_show(fo.view, fsearch.n != 0);
+    m1_show(fo.status, fsearch.n == 0);
+    if (!fsearch.n) widget_set_tr_text(fo.status, status);
+    fo_size();
+    fo_title_update();
+    grid_sv_redraw(fo.sv);
+}
+
+/* A bounded, incremental DFS of the card. Only the UI thread touches its handles. */
+static int fo_search_tick(const void *unused) {
+    unsigned i;
+    (void)unused;
+    if (!fo.win || !fo.query[0] || !so_card()) {
+        fsearch.timer = 0;
+        fo_search_end();
+        if (fo.win && fo.query[0]) {
+            for (i = 0; i < fsearch.n; ++i) free(fsearch.results[i]);
+            fsearch.n = 0;
+            grid_drop(&fo.g);
+            fo_search_layout("msg_nottf");
+        }
+        return RET_OK;
+    }
+    if (!m1_is_top(fo.win)) return RET_REPEAT;
+    for (i = 0; i < FO_SEARCH_BATCH && fsearch.depth; ++i) {
+        unsigned d = fsearch.depth - 1, len, base = fsearch.ends[d];
+        char *ent = readdir(fsearch.dirs[d]);
+        const char *name;
+        void *sub;
+        fsearch.path[base] = 0;
+        if (!ent) {
+            closedir(fsearch.dirs[d]);
+            --fsearch.depth;
+            continue;
+        }
+        name = ent + 11;
+        if (!*name || *name == '.' || !strcmp(name, "lost+found") || !strcmp(name, "System Volume Information") ||
+            !strcmp(name, "RECYCLER") || !strcmp(name, "$RECYCLE.BIN") || !strcmp(name, "lockscreenimage")) continue;
+        len = (unsigned)strlen(name);
+        if (base + len + 2 > sizeof fsearch.path) { fsearch.partial = 1; continue; }
+        fsearch.path[base] = '/';
+        memcpy(fsearch.path + base + 1, name, len + 1);
+        if (!strcmp(fsearch.path, "/mnt/mmc/Android/data") || !fo_search_dir(fsearch.path, (unsigned char)ent[10])) continue;
+        if (search_folder_match(name, fo.query)) {
+            char *copy = calloc(base + len + 2, 1);
+            if (!copy) { fsearch.partial = 1; fo_search_end(); break; }
+            memcpy(copy, fsearch.path, base + len + 2);
+            fsearch.results[fsearch.n++] = copy;
+            if (fsearch.n == FO_SEARCH_MAX) { fsearch.partial = 1; fo_search_end(); break; }
+        }
+        if (fsearch.depth >= FO_SEARCH_DEPTH) { fsearch.partial = 1; continue; }
+        sub = opendir(fsearch.path);
+        if (sub) {
+            fsearch.dirs[fsearch.depth] = sub;
+            fsearch.ends[fsearch.depth++] = base + len + 1;
+        }
+    }
+    fo_search_layout(fsearch.depth ? "Searching…" : "No Results");
+    if (fsearch.depth) return RET_REPEAT;
+    fsearch.timer = 0;
+    if (fsearch.partial) pod_toast(TR("Folder search limited"));
+    return RET_OK;
+}
+
+static void fo_search_done(const char *text) {
+    if (!fo.win || !fo.view || fo_root() || fo_m3u() || fo.select || !text || !*text) return;
+    fo_search_clear();
+    if (!so_card()) { pod_toast(TR("msg_nottf")); fo_load(0); return; }
+    fsearch.results = calloc(FO_SEARCH_MAX, sizeof(char *));
+    if (!fsearch.results) { pod_toast(TR("Not enough memory")); fo_load(0); return; }
+    memcpy(fsearch.path, "/mnt/mmc", 9);
+    fsearch.dirs[0] = opendir(fsearch.path);
+    if (!fsearch.dirs[0]) { fo_search_clear(); pod_toast(TR("msg_nottf")); fo_load(0); return; }
+    fsearch.ends[0] = 8;
+    fsearch.depth = 1;
+    snprintf(fo.query, sizeof fo.query, "%s", text);
+    rowmenu_hold_stop();
+    m1_timer_stop(&fo.more_timer);
+    m1_timer_stop(&fo.stale_timer);
+    grid_drop(&fo.g);
+    fo.press = fo.down = 0;
+    fo_pills();
+    vs_offer(&fo.vs, fo_offers());
+    widget_set_prop_int(fo.sv, "yoffset", 0);
+    az_fit(fo.big, fo_text());
+    fo_head();
+    fo.title_on = -1;
+    fo_search_layout("Searching…");
+    fsearch.timer = timer_add(fo_search_tick, (void *)0, FO_SEARCH_MS);
+    if (!fsearch.timer) { fo_search_clear(); fo_load(0); pod_toast(TR("Not enough memory")); }
+}
+
+static void fo_search_pick(unsigned r) {
+    char path[PIN_PATH];
+    if (r >= fsearch.n) return;
+    if (!so_card()) { pod_toast(TR("msg_nottf")); return; }
+    snprintf(path, sizeof path, "%s", fsearch.results[r]);
+    fo_search_clear();
+    folder_enter(-1, 0); /* stock's documented reset to root, then walk each real record */
+    fo.pin_layer = 0;
+    fo_load(0);
+    fo_walk(path);
+    fo.pin_layer = 0; /* normal Back navigation, not a Home pin */
+}
+
 static int fo_on_item(void *ctx, void *e) {
     int k = (int)(long)ctx, rev;
     char text[3];
     (void)e;
     fo_menu(0);
     if (!fo.view || fo_root()) return RET_OK;
+    if (k == VS_SEARCH && !fo_m3u() && !fo.select && (fo_offers() & VS_WITH_SEARCH)) {
+        keyboard_open(TR("Search Folders"), TR("Search Folders"), fo.query, fo_search_done, (kb_cancel_fn)0, 0);
+        return RET_OK;
+    }
+    if (fo.query[0]) return RET_OK;
     if (k ==
         VS_ACT2) { /* Pin Folder / Unpin Folder: the folder this level lists (silent, as the other pin rows; a full list toasts) */
         char path[PIN_PATH];
@@ -1075,7 +1263,7 @@ static void fo_on_hold(int r) {
     int rec, type;
     fo.down = 0;
     grid_set_press(&fo.press, 0, fo.sv);
-    if (!fo.view || fo.select || fo_root() || (unsigned)r >= fo.nvis) return;
+    if (!fo.view || fo.query[0] || fo.select || fo_root() || (unsigned)r >= fo.nvis) return;
     if (!fo_valid()) {
         folder_reload();
         fo_load(1);
@@ -1120,11 +1308,11 @@ static int fo_on_down(void *ctx, void *e) {
     int a;
     (void)ctx;
     fo.down = 0;
-    if (!e || !fo.view || !fo.nvis || !fo_valid()) return RET_OK;
+    if (!e || !fo.view || !fo_visible() || (!fo.query[0] && !fo_valid())) return RET_OK;
     a = fo_item_of(e);
     fo.down = a + 1, m1_tap_at(&fo.tap, e);
     if (!fo.select) grid_set_press(&fo.press, a + 1, fo.sv);
-    if (a >= 0 && !fo.select && !fo_root() && rowmenu_on(&fo.rm) && fo_sheet_type(fo_type(fo.vis[a])))
+    if (a >= 0 && !fo.query[0] && !fo.select && !fo_root() && rowmenu_on(&fo.rm) && fo_sheet_type(fo_type(fo.vis[a])))
         rowmenu_hold_start(a, fo_on_hold);
     return RET_OK;
 }
@@ -1138,7 +1326,9 @@ static int fo_on_move(void *ctx, void *e) {
 /* A tap: in select mode a folder or an audio file toggles its mark (nothing else is marked); else a file plays and anything else is gone into. A folder's file plays the
  * folder in order from it, as an album page's track tap (Shuffle and Repeat one become List play); a playlist file's track keeps the mode, as a playlist's row. */
 static void fo_tap(int r) {
-    int rec = fo.vis[r];
+    int rec;
+    if (fo.query[0]) { fo_search_pick((unsigned)r); return; }
+    rec = fo.vis[r];
     if (fo.select)
         fo_toggle(rec);
     else if (fo_type(rec) == T_FILE)
@@ -1153,7 +1343,7 @@ static int fo_on_up(void *ctx, void *e) {
     rowmenu_hold_stop();
     grid_press_end(&fo.down, &fo.press, fo.sv);
     if (a < 0 || !e || !fo.view) return RET_OK;
-    if (m1_tap_near(&fo.tap, e) && fo_item_of(e) == a && (unsigned)a < fo.nvis) fo_tap(a);
+    if (m1_tap_near(&fo.tap, e) && fo_item_of(e) == a && (unsigned)a < fo_visible()) fo_tap(a);
     return RET_OK;
 }
 
@@ -1176,6 +1366,12 @@ static int fo_on_back(void *ctx, void *e) {
     (void)e;
     if (fo.select) {
         fo_select(0);
+        return RET_OK;
+    }
+    if (fo.query[0]) {
+        fo_search_clear();
+        if (!fo_valid()) folder_reload();
+        fo_load(0);
         return RET_OK;
     }
     if (fo.pin_layer &&
@@ -1203,7 +1399,7 @@ static int fo_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     fs_dirty(); /* (stock's Now Playing star may have changed the favourites while this page was away) */
-    if (!fo.view || !fo.g.tiles) return RET_OK;
+    if (!fo.view || !fo.g.tiles || fo.query[0]) return RET_OK;
     if (fo.picker) { /* back from the stock playlist picker: its title and class put back, the add done, select mode over */
         fo.picker = 0;
         *(int *)G_CLASS_TYPE = FO_CLASS;
@@ -1231,6 +1427,7 @@ static int fo_on_destroy(void *ctx, void *e) {
     int i;
     (void)ctx;
     (void)e;
+    fo_search_clear();
     m1_timer_stop(&fo.stale_timer);
     m1_timer_stop(&fo.more_timer);
     cc_cmap_free(fo.cmap);
@@ -1293,9 +1490,10 @@ static int fo_open_page(void) {
     fo.sv = widget_lookup(fo.win, "folders_scrollview", 1);
     fo.status = widget_lookup(fo.win, "label_status", 1);
     fo.st_title = widget_lookup(fo.win, "label_row_title", 1);
+    fo.st_sub = widget_lookup(fo.win, "label_row_sub", 1);
     fo.bar = widget_lookup(fo.win, "sg_bar", 1);
     if (!fo.back || !fo.np || !fo.btn_more || !fo.btn_select || !fo.btn_selall || !fo.btn_play || !fo.btn_shuffle ||
-        !fo.btn_add || !fo.btn_del || !fo.title || !fo.big || !fo.view || !fo.sv || !fo.status || !fo.st_title ||
+        !fo.btn_add || !fo.btn_del || !fo.title || !fo.big || !fo.view || !fo.sv || !fo.status || !fo.st_title || !fo.st_sub ||
         !fo.bar) {
         navigator_back(); /* an asset that is not ours */
         return -2;
