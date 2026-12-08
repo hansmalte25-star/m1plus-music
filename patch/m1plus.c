@@ -52,6 +52,7 @@ enum {
     VK_VTHEME,
     VK_BG,
     VK_ACCENT,
+    VK_SURFACE,
     VK_REGION,
     VK_CHGLIM,
     VK_LOCKSTYLE,
@@ -324,6 +325,7 @@ static const struct pick_def {
     {ACT_VTHEME, VK_VTHEME, ACT_VTHSET, vinyl_theme, vinyl_theme_set},
     {ACT_BG, VK_BG, ACT_BGSET, pal_bg_mode, pal_bg_set},
     {ACT_ACCENT, VK_ACCENT, ACT_ACCENTSET, pal_accent_saved, pal_accent_set},
+    {ACT_SURFACE, VK_SURFACE, ACT_SURFACESET, pal_surface_saved, pal_surface_set},
     {ACT_REGION, VK_REGION, ACT_REGIONSET, pcregion_saved, pcregion_set},
     {ACT_PCDIR, VK_PCDIR, ACT_PCDIRSET, pcdir_setting, pcdir_set},
     {ACT_PEQ, VK_EQ, 0, (int (*)(void))0, (int (*)(int))0},
@@ -753,6 +755,8 @@ static void value_text(void *label, int kind) {
         key = vtheme_key[vinyl_theme()];
     else if (kind == VK_BG)
         key = pal_bg_mode() == 1 ? "Tinted" : "Black"; /* (Light, 2 and 3, is not in the picker) */
+    else if (kind == VK_SURFACE)
+        key = pal_surface_saved() ? "Frosted" : "Matte";
     else if (kind == VK_ACCENT)
         key = accent_key[pal_accent_saved()];
     else if (kind == VK_REGION) { /* the storefront's name (English in every language), or Automatic */
