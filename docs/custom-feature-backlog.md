@@ -48,3 +48,7 @@ User requests selectable system themes. Proposed, not yet approved individually:
 ### Theme-aware matte mini-player
 
 User prefers the lower playback bar to use the solid theme surface colors shown in the system-theme previews instead of Apple-like Liquid Glass. Remove glass/translucency/blur styling where feasible; use opaque theme surface, subtle rounded corners, theme-aware primary/secondary text and existing artwork and controls. Proposed thin accent-colored progress indicator; preserve existing navigation and playback behavior. Preview surface colors: Black #171717, Midnight #22252E, Graphite #3D3D3D, Nordic Blue #2B4057, Light #FFFFFF. Full playback background selector remains a separate proposal, not an approved mandatory change. Audit native rendering hooks and test contrast, redraw cost and responsiveness. Implementation pending.
+
+### Approved mini-player style selector
+
+User approves the previous matte mini-player preview, including its theme surface, artwork, title/artist, playback controls and thin accent progress bar. Implement as default, retaining the existing glass appearance as an optional selectable alternative under design/Appearance settings (Mini Player Style: Matte / Liquid Glass). Style independent of system theme and accent; persist across restart and aim for immediate switching. Preserve existing glass renderer rather than replacing it with a simulated gradient. Validate both styles, theme combinations, playback controls, redraw and performance. Implementation pending.
