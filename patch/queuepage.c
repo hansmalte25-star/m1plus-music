@@ -1010,11 +1010,18 @@ static int qp_on_back(void *ctx, void *e) {
 }
 
 static int qp_on_fg(void *ctx, void *e) {
+    int i;
     (void)ctx;
     (void)e;
     fs_dirty(); /* (stock's Now Playing star may have changed the favourites while this page was away) */
     if (!qp.view || !qp.g.tiles) return RET_OK;
     qp.fg = 1;
+    cc_cmap_retry_missing(qp.map);
+    /* A missing cache file may have been produced on the page we just left. */
+    for (i = 0; i < qp.g.n; ++i) {
+        grid_tile_t *t = &qp.g.tiles[i];
+        if (t->album && t->art == 2 && !t->load) t->art = 0;
+    }
     if (!qp_valid())
         qp_load(1);
     else

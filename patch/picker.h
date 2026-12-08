@@ -11,6 +11,10 @@
  * classinfo[0..1] and the navigation title the picker's stock queries change are put back when it closes. */
 int picker_open(int cls, unsigned count, const unsigned char *sel);
 
+/* A caller-owned deque in playback order, independent of *pdeq_showlist. Copies it before
+ * opening the same native picker; the caller can destroy its deque after this returns. */
+int picker_open_list(int cls, void *list, unsigned count, const unsigned char *sel);
+
 /* The picker for one record that is in no shown list (Now Playing's Add to playlist: the playing row of the queue): the list is a one-row copy of rec, marked.
  * 1: open; -1: not opened. *pdeq_showlist is not read; the browsing record is put back as for picker_open. */
 int picker_open_rec(int cls, void *rec);

@@ -794,7 +794,10 @@ static void sg_art(tile_t *t) {
         }
         return;
     }
-    t->ckey = cc_cover_key(sg.albums, t->ckey, cc_str(deque_at(sg.list, (unsigned)(t->album - 1)), REC_ALBUM), url);
+    /* A previous attempt may have resolved a different album representative. Always
+     * restart from the actual row's own key, as Search does. */
+    void *rec = deque_at(sg.list, (unsigned)(t->album - 1));
+    t->ckey = cc_cover_key(sg.albums, cc_album_key(rec), cc_str(rec, REC_ALBUM), url);
     grid_art_url(&sg.g, t, *url ? url : (const char *)0);
 }
 
@@ -2280,6 +2283,7 @@ static int sg_on_fg(void *ctx, void *e) {
         sg.cover_due = 0;
         if (sg.head && sg.hg.tiles) sg_head_prep();
     }
+    if (!sg.src) sg_retry(); /* covers may have appeared while Now Playing or Search was in front */
     sg_build_later();
     sg_kick(); /* the loader stops on a list another page replaced (Search's queries), and the list can be valid again by now: covers still to load start it here */
     return RET_OK;

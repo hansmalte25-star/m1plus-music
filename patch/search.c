@@ -915,8 +915,10 @@ static void se_apply(void) {
         if (se.srch) se_kick();
         return;
     }
-    if (!se.loaded || !se_valid()) se_load();
+    /* Paint an empty field/history without querying the whole library. A real query
+     * starts only after the existing key debounce, giving the typed text a paint turn. */
     se_set_query(se.typed);
+    if (se.nterms && (!se.loaded || !se_valid())) se_load();
     se_search();
     widget_set_prop_int(se.sv, "yoffset", 0);
     se_build();
@@ -1639,8 +1641,11 @@ static int se_open(int scope, const lib_src_t *src) {
     m1_show(se.status, 0);
     se_rec_load();
     se_layout();
-    se.wait = 1; /* the library is read once the page has been shown */
-    se_kick();
+    /* Local search waits for real input; an empty page already shows recent searches. */
+    if (se.src) {
+        se.wait = 1;
+        se_kick();
+    }
     return 0;
 }
 

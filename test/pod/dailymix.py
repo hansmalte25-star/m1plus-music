@@ -706,14 +706,21 @@ def card_tests(ctx):
     # ---- the mix lives on the card (CARD_DIR): not mounted, the directory missing, a card swap
     m = fresh(wd, mixfile=ymix, start=False); m.card_mounted = False; m.start_dm()
     expect(not m.up(), 'the card is not mounted: a mix file under the mount point is not read, the section stays hidden')
-    run_job(m)
+    run_job(m, after=32000)  # let the bounded late-mount retry expire
     expect(not written(m, [m.calls]) and not [c for c in m.calls if c[0] in ('loadLocalClassList', 'open') and (c[0] == 'loadLocalClassList' or c[1].startswith(CARD_DIR))],
            f'... no job starts, nothing is written or opened under the card ({[c for c in m.calls if c[0] in ("open", "mkdir", "rename")]})')
-    m = fresh(wd, start=False); m.card_mounted = False; m.start_dm(); put_tones(m, songs, picks, mdl); run_job(m)
+    m = fresh(wd, start=False); m.card_mounted = False; m.start_dm(); put_tones(m, songs, picks, mdl); run_job(m, after=32000)
     expect(not m.up() and MIX not in m.fs and not written(m, [m.calls]) and CARD_DIR not in m.dirs, 'no card and no mix: nothing is made, nothing written, no directory, no crash')
     m.card_mounted = True; m.fire(EVT_FG)
     expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'a card back in does nothing until the menu is opened again')
     today_mix = X.dump_mix(day, 5, 6, 0, [(1, 2, 3), (4, 5, 6)], ['Old'], [mdl[i]['path'] for i in picks][:10])
+    late = fresh(wd, mixfile=today_mix, start=False); late.card_mounted = False; late.start_dm()
+    late.clock = 2000; late.call(PSYMS['dm_tick'], count=2000000)
+    expect(not late.up() and 'timer_add' in late.names() and not written(late, [late.calls]), 'Home waits briefly for the card without writing')
+    late.card_mounted = True; late.clock = START_MS + 1000; late.ticks(limit=600)
+    expect(late.up() and late.fs[MIX] == today_mix and MIX not in written(late, late.tick_log)
+           and not [c for calls in late.tick_log for c in calls if c[0] == 'loadLocalClassList'],
+           'late mount restores the same-day tracks, never replacing them with a new mix')
     m = fresh(wd, mixfile=today_mix); run_job(m)
     expect(m.up() and not [c for c in m.calls if c[0] == 'loadLocalClassList'] and MIX not in written(m, [m.calls]), 'the card has today\'s mix: it is shown, no job runs and the mix file is not written (only its art is drawn again, as before)')
     m = fresh(wd); put_tones(m, songs, picks, mdl); run_job(m)    # the same day, another card: no mix file there
@@ -837,8 +844,24 @@ def touch_tests(ctx):
     expect(t.target(dx_ + 44, dy_ + 24)[-1] == 'pod_dm_play' and t.target(cx, cy)[-1] == 'pod_dm_card' and t.target(dx_ - 3, dy_ + 24)[-1] == 'pod_dm_card'
            and t.target(dx_ + 44, dy_ + 24 + 40)[-1] != 'pod_dm_play', 'demo\'s own hit test: the Shuffle tile takes its 88 x 49 rectangle, the rest of the card is the card')
     expect(not [c for c in t.calls_all if c[0] == 'navigator_to_with_context' and c[1] == 'allmusic_page'], 'the Songs page (class 0xff13) and the stock playlists are not used any more')
-    t = touch_world(); t.click('pod_dm_playlist')
-    expect(('window_open', 'm1plus_dailymix') in t.calls, 'Playlist opens the Daily Mix page')
+    t = touch_world()
+    picked = []
+    t.handlers[PSYMS['picker_open_list']] = 'picker_open_list'
+    inner = t._hook
+    def picker_hook(u, address, size, data):
+        if t.handlers.get(address) == 'picker_open_list':
+            cls, dq, n, sel = u.reg_read_batch((UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3))
+            picked.append((cls, [t.read_cstr(t.word(r + O['REC_PATH'])) for r in t.deques[dq]],
+                           n, bytes(u.mem_read(sel, (n + 7) // 8))))
+            u.reg_write(UC_MIPS_REG_V0, 1)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            return
+        return inner(u, address, size, data)
+    t._hook = picker_hook
+    t.click('pod_dm_playlist', count=60000000)
+    expect(picked == [(CLS_LIB, mpaths_t, len(mpaths_t), bytes((255, 15)))]
+           and ('window_open', 'm1plus_dailymix') not in t.calls,
+           'Playlist passes all 12 available songs in mix order to Add to Playlist, not the detail page')
     # the disc: the mix as the queue, in the mix's order
     qpaths = lambda t_: [t_.read_cstr(t_.word(r + O['REC_PATH'])) for r in t_.played[0]]
     t = touch_world()

@@ -77,6 +77,8 @@ cc_cmap_t *cc_cmap_build(cc_cmap_stat_t *st);
 /* The cache key holding album's cover (ASCII NOCASE), 0 when none: not in the library, ambiguous, or its file holds no picture (the file is looked at once, on the first ask);
  * map NULL ok. */
 unsigned cc_cmap_key(cc_cmap_t *map, const char *album);
+/* Forget only negative file probes; positive cover keys and the album map stay cached. */
+void cc_cmap_retry_missing(cc_cmap_t *map);
 void cc_cmap_free(cc_cmap_t *map);
 /* The album tag of the library's track at path (dir: of the first track under the folder path), copied to out (n bytes) by one targeted query (patch/folders.c); 0 when none. Never from a paint. */
 int fo_album_of(const char *path, int dir, char *out, unsigned n);

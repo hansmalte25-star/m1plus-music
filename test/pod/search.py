@@ -134,7 +134,7 @@ def ticks(m, limit=60):
 
 
 def settle(m):
-    """The page after its first tick: the library read once, no query yet."""
+    """The empty page, with no library read until the first nonempty query."""
     ticks(m)
     return m
 
@@ -371,19 +371,32 @@ def page_tests(ctx):
     m = page_machine(songs, ['Taylor Swift', 'Zed'], [('Folklore', 'Taylor Swift'), ('Encore', 'Taylor Swift')], playlists=['Taylor Mix'], covers=[('Taylor Swift', 'Folklore')])
     expect(m.call(PSYMS['search_open'], count=40000000) == 0 and ('window_open', 'm1plus_search') in m.calls and ('window_open', 'm1plus_keyboard') not in m.calls,
            'search_open opens m1plus_search only: no separate keyboard page, so nothing flashes')
-    expect(not [c for c in m.calls if c[0] in ('loadLocalClassList', 'loadAlbumList')], 'opening reads no library (it is read once the page has been shown)')
+    expect(not [c for c in m.calls if c[0] in ('loadLocalClassList', 'loadAlbumList')], 'opening reads no library (it is read on the first nonempty query)')
     shown = lambda n: (m.props[(m.widgets[n], 'visible')], m.props[(m.widgets[n], 'sensitive')])
     expect(shown('kb_pad') == (1, 1) and shown('kb_field') == (1, 1), 'the keyboard is up when the page opens')
-    expect(any(c[0] == 'timer_add' and c[1] == PSYMS['se_tick'] and c[2] == TICK_MS for c in m.calls) and sum(1 for c in m.calls if c[0] == 'timer_add') == 1, 'one page timer')
+    expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['se_tick'] for c in m.calls), 'empty local search does not start the search timer')
     expect(rows(m) == [] and shown('label_status')[0] == 0 and shown('se_listview') == (0, 0), 'the empty state: no rows, no status text, the list hidden')
     expect(state(m, 'chip') == CH_TOP and m.props[(m.widgets['se_chip_hl'], 'visible')] == 1, 'Top Results is selected and its pill shown')
     m.call(PSYMS['se_tick'], count=900000000)
-    expect([c[1] for c in m.calls if c[0] == 'loadLocalClassList'] == [ARTISTS, ALBUMS, PLAYLISTS, ALL], f'the first tick reads the four lists once, the songs last ({[c[1] for c in m.calls if c[0] == "loadLocalClassList"]})')
-    ticks(m)
+    expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'an empty tick reads no library')
+    expect(rows(m) == [] and shown('se_listview') == (0, 0), 'still empty before the first input')
+    m.call(PSYMS['se_on_text'], a0=m.cstr('taylo'), count=2000000)
+    expect(not [c for c in m.calls if c[0] == 'loadLocalClassList']
+           and any(c[0] == 'timer_add' and c[1] == PSYMS['se_tick'] and c[2] == TICK_MS for c in m.calls),
+           'the first input returns without loading the library and arms the debounce timer')
+    for _ in range(D['SE_DEBOUNCE'] - 1):
+        m.call(PSYMS['se_tick'], count=900000000)
+        expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'no library query during debounce')
+    m.call(PSYMS['se_tick'], count=900000000)
+    expect([c[1] for c in m.calls if c[0] == 'loadLocalClassList'] == [ARTISTS, ALBUMS, PLAYLISTS, ALL],
+           'the first nonempty query reads the four lists once, the songs last')
     expect(m.s32(pod.DATA['G_CLASS_TYPE'][0]) == ALL, 'the browsing class is the library\'s (0xf001): a stock page under this one reads its own list again when it comes back')
-    expect(rows(m) == [] and shown('se_listview') == (0, 0), 'still empty after the library was read')
-    typed(m, 'taylor')
-    expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'a query reads no library')
+    ticks(m)
+    m.call(PSYMS['se_on_text'], a0=m.cstr('taylor'), count=2000000)
+    for _ in range(D['SE_DEBOUNCE']):
+        m.call(PSYMS['se_tick'], count=900000000)
+        expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'an extending query reuses the loaded library')
+    ticks(m)
     r = rows(m)
     expect([(k) for k, _ in r] == [ARTIST, ALBUM, PLAYLIST, SONG, SONG] or [k for k, _ in r][:1] == [ARTIST], f'rows ({r})')
     texts, styles, fills, blits = paint(m)
@@ -787,7 +800,7 @@ def split_tests(ctx):
 
 
 def perf_tests(ctx):
-    """A big library: the first query (a full scan), an extending query, a shortening one, and the first tick that reads the library."""
+    """A big library: an empty tick, the first query (load plus full scan), extending queries and a shortening query."""
     expect = ctx.expect
     if not PERF: return
     for count in (5000, 20000):
@@ -797,6 +810,7 @@ def perf_tests(ctx):
         m.count()
         m.call(PSYMS['se_tick'], count=900000000)
         load = m.icount
+        expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'the empty tick does not read the library')
         m.call(PSYMS['se_on_text'], a0=m.cstr('qz'), count=2000000)
         for _ in range(D['SE_DEBOUNCE']): m.call(PSYMS['se_tick'], count=900000000)
         first = m.icount

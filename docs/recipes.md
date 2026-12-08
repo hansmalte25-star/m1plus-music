@@ -25,6 +25,7 @@ Symbols, not line numbers: `grep -n` for them.
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
 | Stock-to-stock address map between two firmware builds | `tools/stockmap.py` |
 | Multi-select on a list page (`m1_sel_*`); drag to reorder in an Edit mode (`m1_lift_*`) | `patch/selmode.c`, `patch/lift.c`; [select mode](modules/selmode.md) |
+| Daily Mix selection, late-mount restore and local search/cover feedback | `patch/dailymix.c`, `patch/picker.c` `picker_open_list`, `patch/search.c`, `patch/covercache.c` `cc_cmap_retry_missing`; `test/hardware_feedback.py` |
 | Module doc index | [architecture](architecture.md) |
 
 `uv run python -I tools/check.py --list` lists every test section; run the ones named below.

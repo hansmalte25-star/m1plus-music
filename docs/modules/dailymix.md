@@ -5,7 +5,7 @@
 (`DAILY`), models `tools/pod_dailymix.py` and `tools/pod_mix.py`, constants `DM_*`, `MIX_*`, `DP_*`
 in `offsets.inc`, texts in `pod_i18n.py`.
 
-The Home menu shows a Daily Mix card above Recently Played. Its black frame, heading, German subtitle and three coloured tiles reproduce the supplied design at native display size. The **Playlist** tile opens the existing mix page, **Shuffle** starts the current mix in random order, and **Remix** regenerates it in place. The mix is a file of song paths and becomes a stock playlist only when explicitly saved from the detail page.
+The Home menu shows a Daily Mix card above Recently Played. Its black frame, heading, German subtitle and three coloured tiles reproduce the supplied design at native display size. The **Playlist** tile opens the existing Add to Playlist picker for all available mix songs in mix order, **Shuffle** starts the current mix in random order, and **Remix** regenerates it in place. Tapping the rest of the card opens the detail page. The mix is a file of song paths; tracks are added to stock playlists only by explicit user action.
 
 No new stock hook or boot work. Widget events and the existing Home timer drive the job.
 
@@ -127,8 +127,8 @@ and never at boot:
   Regenerate or the art-only job.
 - Every list is checked at every tick (handle, size, first and last record). Another list loaded
   in between ends the job. The menu going to the background drops it, and it restarts from the top.
-- **Entry:** `home_menu_opened` calls `dailymix_start`, which reads the 1 KB mix file and registers
-  events. The art file is read `DM_FIRST_MS` later and a mix is made no earlier than
+- **Entry:** `home_menu_opened` calls `dailymix_start`, which reads the mix file and registers
+  events. If no mix was loaded, the timer tries again when storage and the boot guard are ready, before any automatic generation. A missing mount is polled for at most 30 seconds; returning to Home can resume the check. The art file is read `DM_FIRST_MS` later and a mix is made no earlier than
   `DM_START_MS` after that.
 - Job tables are `calloc`ed and freed when the job ends or fails; a refused allocation ends the
   job and the day is not tried again.
@@ -164,9 +164,9 @@ and never at boot:
 
 ## Card taps
 
-- Playlist or a tap on the card opens the Daily Mix page. Dragging or an aborted press does not open it.
+- Playlist copies the available mix records into the native Add to Playlist picker (`picker_open_list`), preserving mix order. A tap on the rest of the card opens the Daily Mix page. Dragging or an aborted press does not open it.
 - Shuffle starts the mix in the existing stock Shuffle mode at a random song.
-- Remix requests generation on the existing Home timer without opening another page or starting playback. The previous mix stays available until the replacement commits; an interrupted manual job resumes when Home returns. The existing boot guard, storage and setting checks remain.
+- Remix requests generation on the existing Home timer without opening another page or starting playback. It cancels an automatic or art-only job, shows the busy mark immediately and coalesces repeated taps during a manual job. The previous mix stays available until the replacement commits; an interrupted manual job resumes when Home returns. Completion or failure shows a toast. The existing boot guard, storage and setting checks remain.
 
 ## Settings > Home Screen
 
@@ -199,7 +199,7 @@ unreadable art file (made again), no memory, no songs, a list changed under the 
 under 10 songs, the card not mounted, an unwritable file. A hidden section is hidden and
 insensitive.
 
-The job and the card call no stock playlist function. Only the page's Add disc does
+The job never calls a stock playlist function. The Home Playlist button delegates to the existing native picker; the page's Add disc directly calls
 (`createPlayListItem`, `checkPlayListExist`, `getPlayListMaxId`, `addPlayList`, pinned in
 `PLAYLIST_PINS` with the words of `batch_add_file` they mirror). `test/pod/dailymix.py` asserts
 these names occur in no other function, see [playlists](playlists.md).

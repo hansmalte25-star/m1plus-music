@@ -624,6 +624,16 @@ unsigned cc_cmap_key(cc_cmap_t *map, const char *album) {
     return s == CMAP_ART ? map->e[i].key : 0;
 }
 
+void cc_cmap_retry_missing(cc_cmap_t *map) {
+    unsigned i;
+    if (!map) return;
+    for (i = 0; i < map->n; ++i) {
+        unsigned shift = (i & 3) * 2;
+        unsigned char *state = &map->state[i >> 2];
+        if (((*state >> shift) & 3) == CMAP_NONE) *state &= (unsigned char)~(3u << shift);
+    }
+}
+
 void cc_cmap_free(cc_cmap_t *map) { free(map); }
 
 /* The bytes of the punctuation character at s that so_name skips in front of a name, else 0: ASCII punctuation (everything printable that is not a

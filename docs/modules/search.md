@@ -75,7 +75,7 @@ the page opens or the user types.
    still being composed is not searched until a candidate is taken.
 3. One timer (`se_tick`, 40 ms, started on demand) counts down and applies the text 200 ms after the
    last keystroke. Between queries it loads one cover.
-4. The library is read once, by the first tick: artists (`0xf004`), albums (`cc_albums`),
+4. The library is read once, after the first nonempty query's debounce (not when the empty page opens): artists (`0xf004`), albums (`cc_albums`),
    playlists (`0xf00b`), copied; songs (`0xf001`) left in `*pdeq_showlist`, not copied. The songs
    query is last and `g_class_type` is set back to `0xf001`, because the stock album page under
    this page re-runs its query when the class differs. Search never touches the cover-task list.
@@ -124,7 +124,7 @@ It is built only when the first key found nothing or only quality 2 or worse, so
 query ranks above 周杰伦, and a library without Chinese costs nothing extra.
 
 - The initials come from the keyboard's pinyin engine ([keyboard](keyboard.md) "Hanzi to pinyin").
-  `pinyin_hold` opens it on the first tick (1 MB) and `pinyin_release` frees it with the page.
+  `pinyin_hold` opens it with the first library read (1 MB) and `pinyin_release` frees it with the page.
   Per character: `get_lemma_id` first (0 = not in the dictionary; never ask `get_splids_for_hanzi`,
   it crashes), then the splids, then the first letter of each spelling (Zh, Ch, Sh are z, c, s).
   The three members are pinned in `PINYIN_PINS` (`tools/pod_pins.py`).

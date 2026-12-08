@@ -125,6 +125,9 @@ int picker_in_fav(void) {
 /* The picker over `list`, a copy that is the picker's from here (0 where it could not be made): count rows, the marks in sel. */
 static int pk_open(int cls, void *list, unsigned count, const unsigned char *sel) {
     unsigned bytes = (count + 7) / 8;
+    pk.cls0 = *(int *)G_CLASS_TYPE;
+    memcpy(pk.ci, (void *)CLASSINFO, sizeof pk.ci);
+    memcpy(pk.title, (void *)NAV_TITLE, sizeof pk.title);
     pk.on = 1; /* from here picker_release undoes what is made */
     pk.list = list;
     pk.sel = calloc(bytes, 1);
@@ -135,9 +138,6 @@ static int pk_open(int cls, void *list, unsigned count, const unsigned char *sel
     memcpy(pk.sel, sel, bytes);
     pk.count = count, pk.cls = cls;
     pk_make_keys();
-    pk.cls0 = *(int *)G_CLASS_TYPE;
-    memcpy(pk.ci, (void *)CLASSINFO, sizeof pk.ci);
-    memcpy(pk.title, (void *)NAV_TITLE, sizeof pk.title);
     keyboard_park(); /* a page under it with the keyboard embedded (Search): New Playlist opens the keyboard page; picker_release gives it back */
     if (playlists_pick() < 0) {
         picker_release();
@@ -146,10 +146,13 @@ static int pk_open(int cls, void *list, unsigned count, const unsigned char *sel
     return 1;
 }
 
-int picker_open(int cls, unsigned count, const unsigned char *sel) {
-    void *list = *(void **)PDEQ_SHOWLIST;
-    if (pk.on || !count || !list || deque_size(list) != count) return -1;
+int picker_open_list(int cls, void *list, unsigned count, const unsigned char *sel) {
+    if (pk.on || !count || !list || !sel || deque_size(list) != count) return -1;
     return pk_open(cls, cc_copy_list(list), count, sel);
+}
+
+int picker_open(int cls, unsigned count, const unsigned char *sel) {
+    return picker_open_list(cls, *(void **)PDEQ_SHOWLIST, count, sel);
 }
 
 int picker_open_rec(int cls, void *rec) {

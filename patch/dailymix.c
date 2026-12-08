@@ -5,7 +5,7 @@
  * No stock function is hooked and nothing runs at boot or in the main loop. Everything runs from the menu
  * window's and the card's own widgets, their events and one page timer, as the Recently Played shelf (patch/recent.c) and the mini bar do.
  *
- * The Home card is the reference design with three native buttons: Playlist opens the existing mix page, Shuffle starts it in random order,
+ * The Home card is the reference design with three native buttons: Playlist opens the native Add to Playlist picker, Shuffle starts it in random order,
  * and Remix requests a new mix on the Home timer. The section remains hidden and insensitive until a valid mix and the enabled setting exist.
  * The old art cache and file format stay intact for compatibility with the detailed playlist page. All mix writes remain on the mounted SD card.
  *
@@ -29,6 +29,7 @@
 #include "podcasts.h"
 #include "songops.h"
 #include "plmeta.h"
+#include "picker.h"
 #include "fnv.h"
 #include "dmart.h"
 
@@ -212,7 +213,7 @@ typedef struct {
 static struct {
     void *win, *card, *disc, *playlist, *remix, *busy, *sec, *sv;
     unsigned timer;
-    int fg, on, shown, have, load;
+    int fg, on, shown, have, load, restore_tried;
     unsigned t0;
     /* the mix as the file holds it */
     unsigned day, seed, aseed, regen, count;
@@ -612,6 +613,7 @@ static void dm_job_end(int failed) {
     dm.job = (job_t *)0;
     dm_busy(0);
     if (failed) dm.fail_day = j->day;
+    if (j->manual && dm.fg) pod_toast(TR(failed ? "Failed" : "Updated just now"));
     dm_job_free(j);
 }
 
@@ -1195,6 +1197,8 @@ static void dm_job_start(int art_only) {
     job_t *j = dm_job_new();
     unsigned k;
     if (!j) { /* no memory: not tried again before tomorrow or a restart */
+        if (dm_regen_req && dm.fg) pod_toast(TR("Failed"));
+        dm_busy(0);
         dm.fail_day = dm_today();
         dm_regen_req = 0;
         if (art_only) dm.load = 0;
@@ -1209,6 +1213,8 @@ static void dm_job_start(int art_only) {
         j->manual = dm_regen_req > 0;
         dm_regen_req = 0;
         if (!j->day) { /* the clock is not set: no day to make a mix for */
+            if (j->manual && dm.fg) pod_toast(TR("Failed"));
+            dm_busy(0);
             free(j);
             return;
         }
@@ -1507,13 +1513,43 @@ static void dm_play_at(const char *const *paths, unsigned np, const char *want, 
     dm_rows_done();
 }
 
-/* Home tiles: Playlist opens the mix, Shuffle starts it, Remix queues a new job. */
+/* Copy the current mix's playable records in mix order, never replace the global shown list.
+ * The native picker copies these rows and handles new/existing playlists and duplicates. */
+static void dm_add_playlist(void) {
+    const char *paths[MIX_SONGS];
+    unsigned at[MIX_SONGS], np = dm_paths(paths), i, n = 0;
+    unsigned char sel[(MIX_SONGS + 7) / 8] = {0};
+    void *lib = np ? dm_rows(paths, np) : (void *)0, *list = (void *)0;
+    if (lib) {
+        dm_mix_find(lib, paths, np, at);
+        list = _create_deque("stSongInfo");
+        if (list) {
+            deque_init(list);
+            for (i = 0; i < np; ++i)
+                if (at[i] != ~0u && !access(paths[i], F_OK)) {
+                    _deque_push_back(list, deque_at(lib, at[i]));
+                    sel[n / 8] |= (unsigned char)(1u << (n % 8));
+                    ++n;
+                }
+        }
+    }
+    if (np) dm_rows_done(); /* release the query's temporary rows before opening another page */
+    if (!n) pod_toast(TR("Storage unavailable"));
+    else if (picker_open_list(CLASS_ALL_SONGS, list, n, sel) < 0) pod_toast(TR("Failed"));
+    if (list) deque_destroy(list);
+}
+
+/* Home tiles: Playlist adds, Shuffle starts playback, Remix requests a new mix. */
 static void dm_kick(void);
+static void dm_unarm(void);
 
 static int dm_on_playlist(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (dm.win && dm.shown && dm.fg) dm_open();
+    if (dm.win && dm.shown && dm.fg) {
+        dm.down = 0;
+        dm_add_playlist();
+    }
     return RET_OK;
 }
 
@@ -1531,9 +1567,22 @@ static int dm_on_play(void *ctx, void *e) {
 static int dm_on_remix(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (!dm.win || !dm.fg || !dm.shown || !dm.on || !m1_card_mounted() || !dailymix_can_regen()) return RET_OK;
-    if (!dm.job || dm.job->art_only || !dm.job->manual) dm_regen_req = 1;
+    if (!dm.win || !dm.fg || !dm.shown || !dm.on) return RET_OK;
+    dm.down = 0;
+    if (!m1_card_mounted()) { pod_toast(TR("Storage unavailable")); return RET_OK; }
+    if (!dm_today()) { pod_toast(TR("Failed")); return RET_OK; }
+    if (dm.job && dm.job->manual) return RET_OK; /* coalesce a repeated tap */
+    dm_job_cancel(); /* replace an automatic or art-only job, not the committed mix */
+    dm.load = 0;
+    dm_regen_req = 1;
+    dm_busy(1);
+    dm_unarm(); /* re-arm the existing timer, still respecting the boot guard */
     dm_kick();
+    if (!dm.timer) {
+        dm_regen_req = 0;
+        dm_busy(0);
+        pod_toast(TR("Failed"));
+    }
     return RET_OK;
 }
 
@@ -1600,7 +1649,9 @@ static void dm_kick(void) {
     else if (dm_need()) {
         waited = (unsigned)time_now_ms() - dm.t0;
         ms = waited >= DM_START_MS ? DM_TICK_MS : DM_START_MS - waited; /* never inside the boot guard's window */
-    } else
+    } else if (dm.on && !dm.have && !dm.restore_tried && (unsigned)time_now_ms() - dm.t0 < 30000u)
+        ms = 1000; /* bounded retry for a card that mounts after Home starts */
+    else
         return;
     if (!m1_screen_lit() && ms < POD_DARK_MS) ms = POD_DARK_MS;
     dm.timer = timer_add(dm_tick, (void *)0, ms);
@@ -1611,6 +1662,18 @@ static void dm_work(void) {
     if (dm.job) {
         dm_step();
         return;
+    }
+    /* Retry the saved mix after storage and the boot guard are ready, before any
+     * automatic generation can overwrite it. A failed parse still permits a fresh mix. */
+    if (dm.on && !dm.have && !dm.restore_tried &&
+        (unsigned)time_now_ms() - dm.t0 >= DM_START_MS && m1_card_mounted()) {
+        dm.restore_tried = 1;
+        if (dm_load()) {
+            dm.have = 1;
+            dm.load = 1;
+            dm_apply();
+            return;
+        }
     }
     if (dm.load == 1 && dm.on) {
         dm_load_art();
@@ -1702,6 +1765,7 @@ void dailymix_start(void *win) {
     dm.t0 = (unsigned)time_now_ms();
     dm.on = dailymix_setting();
     dm.have = dm_load();
+    dm.restore_tried = dm.have;
     dm.load = dm.have ? 1 : 0;
     dm.timer = timer_add(dm_tick, (void *)0, DM_FIRST_MS);
     if (!dm.timer) {
