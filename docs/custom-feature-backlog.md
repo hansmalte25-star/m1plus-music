@@ -44,3 +44,7 @@ User supplied photos of full-cover playback with dark status bar and normal play
 ## System themes
 
 User requests selectable system themes. Proposed, not yet approved individually: AMOLED Black (#000000), Midnight (#111318), Graphite (#292929), Nordic Blue (#192637), Light (#F2F2F5). Separate theme from accent and battery style; persist selection and aim for immediate updates. Cover menus, lists, keyboard, search, playlists, Daily Mix, dialogs, status bar and playback views. Proposed optional playback background selector (album-derived or system theme). Audit stock assets and native palette hooks, contrast, redraw behavior, memory and performance before implementation. Preview layouts are conceptual, not approved replacements for existing navigation. Implementation pending.
+
+### Theme-aware matte mini-player
+
+User prefers the lower playback bar to use the solid theme surface colors shown in the system-theme previews instead of Apple-like Liquid Glass. Remove glass/translucency/blur styling where feasible; use opaque theme surface, subtle rounded corners, theme-aware primary/secondary text and existing artwork and controls. Proposed thin accent-colored progress indicator; preserve existing navigation and playback behavior. Preview surface colors: Black #171717, Midnight #22252E, Graphite #3D3D3D, Nordic Blue #2B4057, Light #FFFFFF. Full playback background selector remains a separate proposal, not an approved mandatory change. Audit native rendering hooks and test contrast, redraw cost and responsiveness. Implementation pending.
