@@ -810,5 +810,10 @@ void minibar_start(void *win) {
         mb_stop();
         return;
     }
-    mb_blur_setup();
+    if (pal_matte()) {
+        widget_set_prop_str(mb.card, "style:normal:bg_image", "mb_matte");
+        widget_set_prop_str(mb.card, "style:pressed:bg_image", "mb_matte_down");
+    } else {
+        mb_blur_setup();
+    }
 }
