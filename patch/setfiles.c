@@ -115,6 +115,7 @@ static const struct sf_file sf_files[] = {
     {SEEKKEYS_FILE, K_CHAR},
     {BTSYNC_FILE, K_CHAR},
     {NPTIP_FILE, K_CHAR},
+    {"/mnt/data/m1plus/appearance-surface", K_CHAR},
 };
 #define SF_FILES (sizeof sf_files / sizeof sf_files[0])
 #define SF_SETTING 5 /* the first setting file's row: the rows before it (guard files, folder) are never deleted */
