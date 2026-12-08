@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 BACKGROUND = (23, 25, 30)
 SURFACE = (38, 42, 49)
-PRESSED = (53, 59, 68)
+PRESSED = (53, 58, 68)  # keep destructive text above 4.5:1 on the pressed surface
 PRIMARY = (255, 255, 255)
 SECONDARY = (174, 182, 197)
 ACCENT = (166, 221, 200)

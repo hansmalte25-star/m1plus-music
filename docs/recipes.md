@@ -22,6 +22,7 @@ Symbols, not line numbers: `grep -n` for them.
 | Emulator harness and its stubbed stock calls | `test/pod/harness.py` |
 | Settings layout tests, the full page list | `test/pod/settings.py` |
 | Settings previews (`STATE` dict) | `tools/preview/preview_settings.py` |
+| Theme thumbnail assets (render with built `default.ttf`; register with `added_rels`) | `tools/theme_preview.py`, `tools/mod_icons.py` `add_matte_icons`; `test/theme_preview.py` |
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
 | Stock-to-stock address map between two firmware builds | `tools/stockmap.py` |
 | Multi-select on a list page (`m1_sel_*`); drag to reorder in an Edit mode (`m1_lift_*`) | `patch/selmode.c`, `patch/lift.c`; [select mode](modules/selmode.md) |
