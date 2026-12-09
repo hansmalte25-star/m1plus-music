@@ -28,14 +28,53 @@
 #include "batthist.h"
 #include "scrobble.h"
 #include "entries.h"
+#include "power.h"
+#include "i18n.h"
 
 static struct {
     int state; /* the setting: 0 not read yet, 1 off, 2 on */
     int shown; /* a label may be showing: the hide path has work to do */
     int chg; /* the charging look may be showing: the same */
     int white; /* bitmask (1 bar, 2 pull-down, 4 lock): that face's label was painted white and has not been reset to black yet */
+    int style; /* 0 unread; 1 solid, 2 dots, 3 fill */
+    int advanced; /* an advanced overlay may need to be restored to legacy */
     int dark; /* the backlight went off (bp_light_off) and has not come on since: the wake repaint is due */
 } bp __attribute__((section(".scratch")));
+
+static int bp_style_read(void) {
+    int c = set_read(BP_STYLE_FILE, '0');
+    return c >= '0' && c <= '2' ? c - '0' : BP_STYLE_SOLID;
+}
+
+int bp_style_saved(void) {
+    if (!bp.style) bp.style = bp_style_read() + 1;
+    return bp.style - 1;
+}
+
+static void bp_repaint(void) {
+    if (*(void **)SYSTEM_BAR && access(KILL_SD, F_OK) != 0) show_sysbar_face(0);
+}
+
+int bp_style_set(int style) {
+    int old = bp_style_saved();
+    if (style < BP_STYLE_SOLID || style > BP_STYLE_FILL) return -1;
+    if (style == old) return style;
+    if (home_set_digit(BP_STYLE_FILE, style, BP_STYLE_FILL) < 0) {
+        /* A directory fsync can fail after rename. Keep the effective choice,
+         * try to restore the previous file, and never report success. */
+        if (bp_style_read() != old) home_set_digit(BP_STYLE_FILE, old, BP_STYLE_FILL);
+        pod_toast(TR("Storage unavailable"));
+        return -1;
+    }
+    bp.style = style + 1;
+    bp_repaint();
+    return style;
+}
+
+void bp_style_reload(void) {
+    bp.style = 0;
+    bp_repaint();
+}
 
 static int bp_read_setting(void) { return set_read(BP_FILE, 0) == '1'; }
 
@@ -87,6 +126,25 @@ static int bp_external(void) {
 /* Stock's faces show the charging picture (external power and not full: 0x546ee4..0x546f5c): 1, else 0. */
 static int bp_charging(void) { return bp_external() && *(int *)PMUCHARGE_STATUS != 2; }
 
+/* The stock picture also means external power, not necessarily active charging.
+ * Only the new artwork reads the driver's status, and only while stock reports
+ * charging. Charge Limit, stock power flags and the legacy face stay unchanged.
+ * Unreadable/unknown status falls back to the existing stock indication. */
+static int bp_visual_charging(int chg) {
+    char b[16];
+    int fd, n;
+    if (!chg) return 0;
+    fd = open(PWR_STATUS, O_RDONLY, 0);
+    if (fd < 0) return chg;
+    n = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (n <= 0) return chg;
+    if (b[n - 1] == '\n') n--;
+    b[n] = 0;
+    if (!strcmp(b, "Full") || !strcmp(b, "Not charging") || !strcmp(b, "Discharging")) return 0;
+    return chg;
+}
+
 #define BP_NAMES(s) BP_LABEL##s, BP_BG##s, BP_LEVEL##s, BP_BOLT##s, BP_BOLT_S##s
 
 /* One battery of root (BP_NAMES: the status bar's, the pull-down's or the lock screen's). The percentage in the label `name` (the number as its text) over the lighter grey
@@ -135,15 +193,133 @@ static void bp_face(void *root, const char *name, const char *bg, const char *lv
     widget_set_visible(w, 1, 0);
 }
 
+/* The advanced display uses the actual gauge, independently of POWER_CAPACITY.
+ * Names match tools/advanced_battery_art.py. No allocation, I/O or new timers here. */
+static void bp_visible(void *w, int on) {
+    if (w && !!widget_get_visible(w) != !!on) widget_set_visible(w, on, 0);
+}
+
+static void bp_font_size(void *w, unsigned px) {
+    unsigned v[4];
+    memset(v, 0, sizeof v);
+    value_set_uint32(v, px);
+    widget_set_style(w, "normal:font_size", v);
+}
+
+/* The percentage is outside the battery. On the two bars reserve 35 px from
+ * the right group, compact the clock, and leave the existing priority rules in
+ * lineout.c in charge of the optional glyphs. The lock date uses the remaining
+ * width rather than colliding with the new label. Restore the original geometry
+ * when the number is hidden. Check geometry while shown, but only write on a change (including 12/24h changes). */
+static void bp_advanced_layout(void *owner, int mask, int on) {
+    void *right, *clock;
+    int x, h24 = *(volatile unsigned char *)TIME_24H;
+    if (mask == 4) {
+        clock = widget_lookup(owner, "dclock_date", 0);
+        if (clock && ((int *)clock)[W_W / 4] != (on ? 240 : 320))
+            widget_resize(clock, on ? 240 : 320, ((int *)clock)[W_H / 4]);
+        return;
+    }
+    right = widget_lookup(owner, "view_bar_right", 0);
+    clock = widget_lookup(owner, "bar_dclock", 0);
+    if (right) {
+        x = BP_ADV_BAR_RIGHT - ((int *)right)[W_W / 4] - (on ? BP_ADV_PCT_W : 0);
+        if (((int *)right)[W_X / 4] != x) widget_move(right, x, ((int *)right)[W_Y / 4]);
+    }
+    x = !on ? 115 : h24 ? BP_ADV_CLOCK_X_24H : BP_ADV_CLOCK_X;
+    if (clock && ((int *)clock)[W_X / 4] != x) {
+        widget_set_prop_str(clock, "self_layout", !on ? "default(x=115,y=0,w=90,h=100%)" :
+                            h24 ? "default(x=95,y=0,w=90,h=100%)" : "default(x=98,y=0,w=90,h=100%)");
+        widget_move(clock, x, ((int *)clock)[W_Y / 4]);
+        bp_font_size(clock, on ? BP_ADV_CLOCK_PX : 18);
+    }
+}
+
+/* Pinned MIPS widget_t parent field; isolated so host tests can model the native pointer ABI. */
+static void *bp_parent(void *w) { return (void *)((int *)w)[W_PARENT / 4]; }
+
+static int bp_advanced_face(void *root, const char *name, const char *bg, const char *lvl,
+                            const char *bolt, const char *bolt_s, int mask, int style, int gauge,
+                            int show_pct, int chg) {
+    const char *suffix = mask == 4 ? "_lk" : mask == 2 ? "_dd" : "";
+    char key[24], text[5];
+    void *im, *label, *owner, *rim, *fill, *back;
+    int active, was, had_pct;
+    if (!root) return 0;
+    snprintf(key, sizeof key, "pod_ab%s", suffix);
+    im = widget_lookup(root, key, 1);
+    if (!im) return 0;
+    owner = bp_parent(im);
+    if (!owner) return 0;
+    snprintf(key, sizeof key, "pod_ab_pct%s", suffix);
+    label = widget_lookup(owner, key, 0);
+    rim = widget_lookup(owner, "img_battery", 0);
+    fill = widget_lookup(owner, "pgbar_battery", 0);
+    snprintf(key, sizeof key, "pod_bat_bg%s", suffix);
+    back = widget_lookup(owner, key, 0);
+    was = widget_get_visible(im);
+    had_pct = label && widget_get_visible(label);
+    active = style > BP_STYLE_SOLID && gauge >= 0 && gauge <= 100 && label && rim && fill && back;
+    if (active) {
+        int bucket = style == BP_STYLE_DOT ? (gauge > 0) + (gauge > 33) + (gauge > 66) : gauge;
+        snprintf(key, sizeof key, "ab_%d_%c_%d", style, chg ? 'c' : gauge < 20 ? 'l' : 'n', bucket);
+        if (strcmp(widget_get_prop_str(im, "image", ""), key) && image_base_set_image(im, key) != RET_OK)
+            active = 0;
+    }
+    if (!active) {
+        if (was) {
+            bp_visible(im, 0);
+            bp_visible(back, 1);
+            bp_visible(rim, 1);
+            bp_visible(fill, 1);
+        }
+        if (had_pct) {
+            bp_visible(label, 0);
+            bp_advanced_layout(owner, mask, 0);
+        }
+        return 0;
+    }
+    bp_visible(back, 0);
+    bp_visible(fill, 0);
+    bp_visible(rim, 0);
+    bp_visible(widget_lookup(owner, name, 0), 0);
+    bp_visible(widget_lookup(owner, bg, 0), 0);
+    bp_visible(widget_lookup(owner, lvl, 0), 0);
+    bp_visible(widget_lookup(owner, bolt, 0), 0);
+    bp_visible(widget_lookup(owner, bolt_s, 0), 0);
+    if (show_pct) {
+        const unsigned *old = widget_get_text(label);
+        unsigned i = 0;
+        snprintf(text, sizeof text, "%d%%", gauge);
+        if (old) while (text[i] && old[i] == (unsigned char)text[i]) i++;
+        if (!old || text[i] || old[i]) widget_set_text_utf8(label, text);
+    }
+    if (had_pct || show_pct) bp_advanced_layout(owner, mask, show_pct);
+    bp_visible(label, show_pct);
+    bp_visible(im, 1);
+    return 1;
+}
+
+static void bp_render_face(void *root, const char *name, const char *bg, const char *lvl,
+                           const char *bolt, const char *bolt_s, int mask, int pct, int chg,
+                           int style, int gauge, int visual_chg) {
+    if ((style || bp.advanced) && bp_advanced_face(root, name, bg, lvl, bolt, bolt_s, mask,
+                                                  style, gauge, pct >= 0, visual_chg)) return;
+    bp_face(root, name, bg, lvl, bolt, bolt_s, mask, pct, chg);
+}
+
 /* A page's battery at its init (after stock's init and only without the kill switch): the percentage and the charging look at once, where the status bar's tick would show
  * them up to a second later. All of it is hidden in the asset, so on battery with the setting off or an unreadable gauge nothing is touched. */
 static void bp_init_face(void *win, const char *name, const char *bg, const char *lvl, const char *bolt,
                          const char *bolt_s, int mask) {
-    int pct = -1, chg = bp_charging();
+    int pct = -1, gauge = -1, chg = bp_charging(), style = bp_style_saved();
     if (bp.state == 0) bp.state = bp_read_setting() ? 2 : 1;
-    if (bp.state == 2) pct = battery_gauge();
-    if (pct < 0 && !chg) return;
-    bp_face(win, name, bg, lvl, bolt, bolt_s, mask, pct, chg);
+    if (bp.state == 2 || style) gauge = battery_gauge();
+    if (bp.state == 2) pct = gauge;
+    if (pct < 0 && !chg && !style && !bp.advanced) return;
+    bp_render_face(win, name, bg, lvl, bolt, bolt_s, mask, pct, chg, style, gauge,
+                   style && gauge >= 0 ? bp_visual_charging(chg) : chg);
+    if (style && gauge >= 0) bp.advanced = 1;
     if (pct >= 0) bp.shown = 1;
     if (chg) bp.chg = 1;
 }
@@ -156,20 +332,23 @@ void bp_pulldown(void *dlg) { bp_init_face(dlg, BP_NAMES(_DD), 2); }
 
 /* The hook (tools/pod.py BATTERY_SITE): stock's get_battery_capacity, then the real percentage when asked for. Returns what stock's function returned, or the percentage. */
 int bp_capacity(void) {
-    int cap = get_battery_capacity(), pct = -1, killed = access(KILL_SD, F_OK) == 0;
-    int chg = !killed && bp_charging(); /* get_battery_capacity has just refreshed the power state */
+    int cap = get_battery_capacity(), pct = -1, gauge = -1, style = 0;
+    int killed = access(KILL_SD, F_OK) == 0;
+    int visual_chg, chg = !killed && bp_charging(); /* get_battery_capacity has just refreshed the power state */
     void *bar, *wm;
     if (!killed) {
         if (bp.state == 0) bp.state = bp_read_setting() ? 2 : 1;
-        if (bp.state == 2) pct = battery_gauge();
+        style = bp_style_saved();
+        if (bp.state == 2 || style) gauge = battery_gauge();
+        if (bp.state == 2) pct = gauge;
     }
-    chg_tick(killed, pct); /* the Charge Limit (patch/charging.c), on the same tick */
+    chg_tick(killed, gauge); /* the Charge Limit (patch/charging.c), on the same tick */
     if (*(int *)HEADSET_OUTPUT == 2)
         btsync_tick(killed); /* Sync Volume (patch/btsync.c): one compare unless Bluetooth is the output */
     if (!killed) bh_poll(); /* Battery History (patch/batthist.c): starts its recorder thread while the setting is on */
     if (!killed)
         scrobble_auto_tick(); /* the automatic scrobble upload (patch/scrobble.c): a compare while Auto Upload is off */
-    if (pct < 0 && !bp.shown && !chg && !bp.chg)
+    if (pct < 0 && !bp.shown && !chg && !bp.chg && !style && !bp.advanced)
         return cap; /* off, on battery and nothing to hide: stock, no lookups */
     if (pct >= 0) {
         /* stock picks bar_lowpower only for power_capacity <= 0, and only when it reaches that test (not on the charging / full pictures: show_sysbar_face 0x546d0c..0x546d4c) */
@@ -177,11 +356,13 @@ int bp_capacity(void) {
     }
     if (bp.dark && !*(volatile unsigned char *)BACKLIGHT_STATUS)
         return cap; /* the screen is off: no lookups, no labels (the wake repaint's call below shows them before the backlight comes on) */
+    visual_chg = style && gauge >= 0 ? bp_visual_charging(chg) : chg;
     bar = *(void **)SYSTEM_BAR;
-    bp_face(bar, BP_NAMES(), 1, pct, chg);
+    bp_render_face(bar, BP_NAMES(), 1, pct, chg, style, gauge, visual_chg);
     wm = window_manager();
-    bp_face(wm, BP_NAMES(_DD), 2, pct, chg);
-    bp_face(wm, BP_NAMES(_LK), 4, pct, chg);
+    bp_render_face(wm, BP_NAMES(_DD), 2, pct, chg, style, gauge, visual_chg);
+    bp_render_face(wm, BP_NAMES(_LK), 4, pct, chg, style, gauge, visual_chg);
+    bp.advanced = style && gauge >= 0;
     bp.shown = pct >= 0;
     bp.chg = chg;
     return cap;

@@ -148,6 +148,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 
 ## Persisted choices
 
+Battery style (`battery-style`, 0 Solid, 1 Three-dot, 2 Proportional Fill) is a separate choice from Battery Percentage. Missing or invalid values select Solid; see [battery](battery.md). It uses the same Settings Files and reset mechanisms.
+
 - Switches and pickers save before they update their image or check; a failed save changes neither the
   file nor the displayed state. Reading settings never writes them.
 - One reader serves every one-character file below: `set_read(path, default)` (`patch/home.c`) returns the

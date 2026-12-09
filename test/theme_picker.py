@@ -35,7 +35,7 @@ def main():
     assert P.PAGE_ORDER[P.page_index(page.key)] == page.key
     assert [(r.label, r.action, r.arg) for r in page.rows] == [('Matte', P.ACT_SURFACESET, 0), ('Frosted', P.ACT_SURFACESET, 1)]
     assert all(P.row_kind(r) == 'check' for r in page.rows)
-    assert [r.label for r in P.APPEARANCE_PAGE.rows] == ['Theme', 'Background', 'Accent', 'Control Center', 'Control Labels']
+    assert [r.label for r in P.APPEARANCE_PAGE.rows] == ['Theme', 'Background', 'Accent', 'Control Center', 'Control Labels', 'Battery style']
     assert P.INFO_SFOLD - P.INFO_SF == 5 + len(P.SETTING_FILES) and P.INFO_DUR == P.INFO_SFOLD + 1
     assert 'appearance-surface' in P.SETTING_FILES
     for name in ('Matte', 'Frosted'):

@@ -14,6 +14,7 @@ Usage: imported by tools/mod_theme.py (system bar) and tools/mod_pulldown.py (pu
 
 from awtk_ui import Widget
 import battery_art
+from advanced_battery_art import preview_name
 
 EDGE, GAP, RGAP, BAT_GAP = 10, 4, 3, 5   # left margin of the left group and right margin of the battery; spacing inside the left group; spacing inside the right group (patch/lineout.h SLEEP_GAP) and from it to the battery. The right group is spaced by shape: Wi-Fi's fan is narrow at the bottom and the moon is hollow on its right, so they sit RGAP px from the mark before them, and the moon, SyncLink and the sync arrows carry 3, 2 and 1 px of empty canvas on the left (tools/status_art.py), which puts them 6, 5 and 4 px from it
 SMALL_PX, CLOCK_PX = 16, 18      # volume number, clock
@@ -26,6 +27,7 @@ CHG_LEVEL, CHG_GREEN = 'pod_chg_lvl', '#34C759'   # the battery's green level wh
 CHG_WIDGET, CHG_IMAGE, CHG_S_WIDGET, CHG_S_IMAGE = 'pod_chg_bolt', 'pod_bar_chg', 'pod_chg_bolts', 'pod_bar_chgs'   # the battery's charging bolts (patch/battery.h BP_BOLT, BP_BOLT_S; tools/mod_icons.py CHG_BAR, CHG_BAR_S): the middle one, and the small one right of the number (battery_parts)
 WIFI_W = 16                  # stock's img_wifi, narrowed to the glyph (tools/status_art.py wifi: 16 x 16)
 VOLUME_W = 30                # the volume label's box ("100" at 16 px)
+ADV_PCT_W, ADV_CLOCK_X, ADV_CLOCK_X_24H, ADV_CLOCK_PX = 35, 98, 95, 13
 CLOCK_X, CLOCK_W = 115, 90       # centred on the 320 px bar (160), text centred in the box: "10:59 AM" (74 px at 18) spans 123..197, "23:59" (45 px) 138..182; the right group's own marks yield to keep clear of it (patch/lineout.h BAR_ROOM_12H)
 BAR_BG = '#000000'               # the bar's colour (system_bar's own style; the pull-down panel behind it is #141414)
 STATES = ('normal', 'disable', 'focused')
@@ -96,3 +98,16 @@ def battery_parts(root, suffix=''):
         return Widget('image', img.x + box[0], img.y + box[1], box[2], box[3], [('name', name + suffix), ('image', image), ('draw_type', 'default'), ('visible', 'false'), ('sensitive', 'false')])
     owner.children[owner.children.index(img) + 1:owner.children.index(img) + 1] = [
         bolt(CHG_WIDGET, CHG_IMAGE, battery_art.BOLT_MID), bolt(CHG_S_WIDGET, CHG_S_IMAGE, battery_art.BOLT_SMALL), Widget('label', img.x + bx, img.y + by + PCT_DY, bw, PCT_PX, props)]
+
+    # The advanced face is independent of the stock progress value and pictures.
+    # The runtime selects only a generated asset, never modifies stock's gauge.
+    owner.children += [Widget('image', img.x, img.y, img.w, img.h, [
+        ('name', 'pod_ab' + suffix), ('image', preview_name(1)), ('draw_type', 'default'),
+        ('visible', 'false'), ('sensitive', 'false')])]
+    pct = Widget('label', img.x - ADV_PCT_W, img.y - 2, ADV_PCT_W, img.h + 4, [
+        ('name', 'pod_ab_pct' + suffix), ('text', '86%'), ('visible', 'false'), ('sensitive', 'false')])
+    for st in STATES:
+        for k, v in (('font_size', '12'), ('text_color', '#aeb6c5'), ('text_align_h', 'right'),
+                     ('text_align_v', 'middle'), ('margin', '0')):
+            pct.set(f'style:{st}:{k}', v)
+    owner.children.append(pct)

@@ -17,6 +17,7 @@
 #include "home.h"
 #include "common.h"
 #include "lineout.h"
+#include "battery.h"
 #include "covercache.h"
 #include "peqout.h"
 #include "palette.h"
@@ -54,7 +55,15 @@ static int lo_fits(void *bar, void *ind, int rank) {
     if (rank > LO_RANK_SHOT) used += lo_peer(bar, SLEEP_SHOT);
     if (rank > LO_RANK_SYNC) used += lo_peer(bar, SYNC_IND);
     if (bt && widget_get_visible(bt)) used += SLEEP_GAP + lo_bt_ink(bt);
-    return used <= (*(volatile unsigned char *)TIME_24H ? BAR_ROOM_24H : BAR_ROOM_12H);
+    {
+        void *group = (void *)((int *)ind)[W_PARENT / 4];
+        int compact = group && ((int *)group)[W_X / 4] + ((int *)group)[W_W / 4] ==
+                                  BP_ADV_BAR_RIGHT - BP_ADV_PCT_W;
+        int room = *(volatile unsigned char *)TIME_24H ?
+                       (compact ? BP_ADV_ROOM_24H : BAR_ROOM_24H) :
+                       (compact ? BP_ADV_ROOM_12H : BAR_ROOM_12H);
+        return used <= room;
+    }
 }
 
 /* Hook 40 (tools/pod_pins.py SYNCLINK_SITES): stock's widget_set_visible(img_synclink, 1) in both bars' face ticks, which run it after setting the Bluetooth image. SyncLink yields when stock's own marks would run

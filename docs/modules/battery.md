@@ -156,3 +156,37 @@ and by `bp_lock` at the page's init (`patch/lockscreen.c`, not with the kill swi
 is there in the first frame. The pull-down's `pod_pct_dd` is set the same way by `bp_pulldown` at the
 dialog's init (`patch/pulldown.c`, not with the kill switch). With the setting off or a bad gauge the
 label stays hidden.
+
+
+## Advanced Battery Design (development branch)
+
+Settings > Appearance > Battery style: Solid Battery (default and legacy path), Three-dot Battery,
+Proportional Fill Battery. The native picker previews 86% using the actual 28 x 14 assets. The
+separate `/mnt/data/m1plus/battery-style` setting is a single digit 0..2, written via the existing
+atomic setting helper. Missing, malformed and unknown values select Solid. It is included in
+Settings Files and Reset All Settings. The Battery Percentage switch is unchanged; with either
+advanced design, its number is placed immediately left of the outline. The existing picker checks
+the stored selection and uses the existing storage-error toast on failure.
+
+`tools/advanced_battery_art.py` renders transparent assets at build time with 8x coverage sampling.
+Lucide three-dot outline: marks at 1, 34, 67%; no fill, silver/red/mint state colours. Proportional
+fill width is 29 * capacity / 100 viewBox units. Below 3 viewBox units the rounded ends are
+intersected to retain monotonic pixel coverage. A white lightning bolt with a thin dark keyline
+is used for active charging on the proportional design. Asset names encode style, state and
+level (or dot bucket). `mod_icons` registers and installs each unique asset. No new timer or thread.
+
+`bp_capacity` retains stock-first ordering, low-power override only for the existing percentage
+switch, and the Charge Limit/Battery History/Sync Volume/scrobble calls. The advanced display
+uses the separately validated actual gauge; invalid data or the kill switch falls back to the
+legacy face. The new faces additionally read the driver status while stock indicates charging: Full, Not charging and Discharging use the normal/low colour; an unreadable status falls back to stock. The legacy charge display and safety flags are unchanged. A failed save keeps the cached effective choice, reports Storage unavailable, and attempts to restore the prior file if rename already occurred.
+The status bar and pulldown reserve 35 px for the external percentage; clock width remains 90 px,
+its centre moves to x143 (12 h) or x140 (24 h) and size becomes 13 px. Existing optional-right-glyph priority remains.
+The lock date box narrows to 240 px only while the advanced percentage is shown. These runtime
+layout changes require real AWTK verification, particularly on theme changes and wake.
+
+Host verification: `uv run --locked python -I test/advanced_battery_runtime.py` executes the battery C functions against a native mock of AWTK and power/settings files (not the MIPS payload). Also `uv run --locked python -I test/advanced_battery_art.py` and
+`uv run --locked python -I test/advanced_battery_integration.py`. Generate host-only visuals with
+`uv run --locked python tools/advanced_battery_preview.py <output-dir>`. Full device verification requires
+`make setup`, `make doctor`, `make test TEST=advanced_battery_art,advanced_battery_integration,battery,lineout,settings`,
+then `make dev PERF=1` with all pinned dependencies. Never accept goldens, publish or flash merely
+because host tests pass. See the accompanying development verification notes for open gates.

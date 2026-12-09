@@ -346,7 +346,7 @@ def run(ctx):
         expect(lab.type == 'label' and lab.get('visible') == 'false' and lab.get('sensitive') == 'false' and (lab.x, lab.y, lab.w, lab.h) == (img.x + body[0], img.y + body[1] + statusbar.PCT_DY, body[2], statusbar.PCT_PX)
                and all(v == (statusbar.PCT_RGB, str(statusbar.PCT_PX), statusbar.PCT_FACE, 'center', 'middle') for v in sty.values()) and statusbar.PCT_RGB == '#000000' and statusbar.PCT_FACE == 'lyrics',
                f'{what}: pod_pct{sfx} is a hidden, insensitive label over the battery body ({body[2]} px wide, PCT_PX high, PCT_DY below its top), black {statusbar.PCT_PX} px {statusbar.PCT_FACE} text, centred in every state')
-    expect({n.name for n in stock_bar.walk()} == {n.name for n in bar.walk()} - {'pod_bat_bg', 'pod_pct_bg', 'pod_pct', LEVEL, BOLT, BOLT_S, 'pod_shot', 'pod_lo', 'pod_sync', 'pod_sleep', 'pod_eq'},
+    expect({n.name for n in stock_bar.walk()} == {n.name for n in bar.walk()} - {'pod_bat_bg', 'pod_pct_bg', 'pod_pct', LEVEL, BOLT, BOLT_S, 'pod_shot', 'pod_lo', 'pod_sync', 'pod_sleep', 'pod_eq', 'pod_ab', 'pod_ab_pct'},
            'no stock widget is renamed or removed (the battery\'s three widgets and the other marks are the only additions)')
     # layout: the group is right-aligned from its right edge (4 px before the outline); the number is inside the battery, so it takes no room in the group. Every icon's ink must stay clear of the clock.
     from PIL import Image

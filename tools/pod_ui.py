@@ -2109,7 +2109,40 @@ def cards_surface_row(i, row):
     return item
 
 
+def cards_battery_row(i, row):
+    """The native battery style picker; child widgets never consume the row's tap."""
+    import pod_settings as ST
+    from mod_icons import CARD_CHECK
+    from advanced_battery_art import preview_name
+    item = Widget('list_item', 0, 0, ST.LIST_W, ST.BATSTYLE_ROW_H,
+                  [('name', f'pod_row{i}'), ('style', 'list_item_style')])
+    for st in STATES:
+        styled(item, (st,), 'bg_color', ST.PRESSED_RGB if st == 'pressed' else ST.CARD_RGB)
+        styled(item, (st,), 'round_radius', str(ST.CARD_R))
+        styled(item, (st,), 'border_width', '0')
+    lab = Widget('hscroll_label', *ST.BATSTYLE_LABEL_BOX, [
+        ('name', f'pod_label{i}'), ('style', 'srlabel_leftwhite21_style'),
+        pod_i18n.text_prop(row.label), ('only_parent_focus', 'true'),
+        ('ellipses', 'true'), ('sensitive', 'false')])
+    pct = Widget('label', *ST.BATSTYLE_PCT_BOX, [('name', f'pod_bat_example{i}'),
+        ('text', '86%'), ('sensitive', 'false')])
+    for st in STATES:
+        styled(lab, (st,), 'font_size', '19')
+        styled(pct, (st,), 'font_size', '15')
+        styled(pct, (st,), 'text_color', '#aeb6c5')
+        styled(pct, (st,), 'text_align_h', 'right')
+        styled(pct, (st,), 'text_align_v', 'middle')
+    item.children += [lab, pct, Widget('image', *ST.BATSTYLE_PREVIEW_BOX, [
+        ('name', f'pod_bat_preview{i}'), ('image', preview_name(row.arg)),
+        ('draw_type', 'default'), ('sensitive', 'false')]),
+        hidden(Widget('image', *ST.accessory('check', ST.BATSTYLE_ROW_H), [
+        ('name', f'pod_check{i}'), ('image', CARD_CHECK[0]), ('draw_type', 'icon')]))]
+    return item
+
+
 def cards_row(i, row, piece, last, icon=True):
+    if row.action == pod_pages.ACT_BATSTYLESET:
+        return cards_battery_row(i, row)
     if row.action == pod_pages.ACT_SURFACESET:
         return cards_surface_row(i, row)
     import pod_settings as ST

@@ -80,12 +80,18 @@ TOP, END = 'top', 'end'      # the spacers the page starts and ends with (CM and
 SURFACE_ROW_H = 120
 SURFACE_PREVIEW_BOX = (18, 10, 128, 100)
 SURFACE_LABEL_BOX = (158, 0, 112, SURFACE_ROW_H)
+BATSTYLE_ROW_H = 72
+BATSTYLE_LABEL_BOX = (24, 5, 245, 32)
+BATSTYLE_PCT_BOX = (24, 39, 38, 22)
+BATSTYLE_PREVIEW_BOX = (64, 43, 28, 14)
 
 
 def row_h(row):
     """A row's height: regular, Presets, or full-size theme thumbnail."""
     if row.action == pod_pages.ACT_SURFACESET:
         return SURFACE_ROW_H
+    if row.action == pod_pages.ACT_BATSTYLESET:
+        return BATSTYLE_ROW_H
     return LIB_ROW_H if row.action == pod_pages.ACT_PEQ_LIB else ROW_H
 
 

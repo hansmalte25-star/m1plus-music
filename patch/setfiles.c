@@ -117,6 +117,7 @@ static const struct sf_file sf_files[] = {
     {BTSYNC_FILE, K_CHAR},
     {NPTIP_FILE, K_CHAR},
     {"/mnt/data/m1plus/appearance-surface", K_CHAR},
+    {BP_STYLE_FILE, K_CHAR},
 };
 #define SF_FILES (sizeof sf_files / sizeof sf_files[0])
 #define SF_SETTING 5 /* the first setting file's row: the rows before it (guard files, folder) are never deleted */
@@ -257,6 +258,7 @@ int setfiles_delete(int idx) {
     if (unlink(sf_files[idx].path) != 0 && access(sf_files[idx].path, F_OK) == 0) return -1;
     sf_has[idx] = (unsigned char)sf_read(&sf_files[idx], sf_val[idx]);
     if (!strcmp(sf_files[idx].path, SET_DIR "/appearance-surface")) pal_surface_reload();
+    if (!strcmp(sf_files[idx].path, BP_STYLE_FILE)) bp_style_reload();
     return 0;
 }
 
@@ -307,5 +309,6 @@ int setfiles_reset_all(void) {
         if (sf_folder_left()) bad = 1; /* readdir may have stopped early, or an unlink failed */
     }
     if (setfiles_old_delete_all() != 0) bad = 1;
+    bp_style_reload();
     return bad ? -1 : 0;
 }
