@@ -628,29 +628,11 @@ static void accent_image(int kind, void *bitmap, unsigned acc) {
 
 /* The Tinted background's surfaces (TINT_SURFACE: the settings cards, the sheets, the mini player's glass, the navbar's fade): every opaque-enough dark neutral pixel takes ACC_WASH percent
  * of the accent (tools/palette.py wash_pixel); light pixels, hues and alpha stay. Premultiplied pixels are converted to straight and back. */
-static void tint_image(void *bitmap, unsigned acc, int flat) {
-    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    unsigned format, stride, y, x, i, a, v[3], w4, h4, hi, lo, from = 0, to = 0;
-    int premul;
-    unsigned char *px, *p;
-    const unsigned char *o;
-    format = *(unsigned short *)((char *)bitmap + BITMAP_FORMAT) - 1u;
-    w4 = *(unsigned *)bitmap, h4 = *(unsigned *)((char *)bitmap + 4);
-    if (format >= 4 || !w4 || !h4 || w4 > 4096 || h4 > 4096) return;
-    stride = bitmap_get_line_length(bitmap);
-    if (stride < w4 * 4) return;
-    premul = *(unsigned short *)((char *)bitmap + BITMAP_FLAGS) & BITMAP_PREMULTI;
-    px = bitmap_lock_buffer_for_write(bitmap);
-    if (!px) return;
-    o = at[format];
-    if (flat) {
-        /* Matte PNGs have one solid fill and antialiased corners. Map the
-         * opaque colour once at decode; other pixels still use the full rule. */
-        p = px + (h4 / 2) * stride + (w4 / 2) * 4;
-        flat = p[o[3]] == 255;
-        from = p[o[0]] | (unsigned)p[o[1]] << 8 | (unsigned)p[o[2]] << 16 | 0xff000000u;
-        to = pal_wash(from, acc);
-    }
+static inline __attribute__((always_inline)) void tint_pixels(unsigned char *px, unsigned w4, unsigned h4,
+                                                              unsigned stride, const unsigned char *o, int premul,
+                                                              unsigned acc, int flat, unsigned from, unsigned to) {
+    unsigned y, x, a, i, v[3], hi, lo;
+    unsigned char *p;
     for (y = 0; y < h4; ++y)
         for (p = px + y * stride, x = 0; x < w4; ++x, p += 4) {
             a = p[o[3]];
@@ -674,6 +656,35 @@ static void tint_image(void *bitmap, unsigned acc, int flat) {
                 p[o[i]] = (unsigned char)(premul ? v[i] * a / 255 : v[i]);
             }
         }
+}
+
+static void tint_image(void *bitmap, unsigned acc, int flat) {
+    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    unsigned format, stride, w4, h4, from = 0, to = 0;
+    int premul;
+    unsigned char *px, *p;
+    const unsigned char *o;
+    format = *(unsigned short *)((char *)bitmap + BITMAP_FORMAT) - 1u;
+    w4 = *(unsigned *)bitmap, h4 = *(unsigned *)((char *)bitmap + 4);
+    if (format >= 4 || !w4 || !h4 || w4 > 4096 || h4 > 4096) return;
+    stride = bitmap_get_line_length(bitmap);
+    if (stride < w4 * 4) return;
+    premul = *(unsigned short *)((char *)bitmap + BITMAP_FLAGS) & BITMAP_PREMULTI;
+    px = bitmap_lock_buffer_for_write(bitmap);
+    if (!px) return;
+    o = at[format];
+    if (flat) {
+        /* Matte PNGs have one solid fill and antialiased corners. Map the
+         * opaque colour once at decode; other pixels still use the full rule. */
+        p = px + (h4 / 2) * stride + (w4 / 2) * 4;
+        flat = p[o[3]] == 255;
+        from = p[o[0]] | (unsigned)p[o[1]] << 8 | (unsigned)p[o[2]] << 16 | 0xff000000u;
+        to = pal_wash(from, acc);
+    }
+    if (flat)
+        tint_pixels(px, w4, h4, stride, o, premul, acc, 1, from, to);
+    else
+        tint_pixels(px, w4, h4, stride, o, premul, acc, 0, 0, 0);
     bitmap_unlock_buffer(bitmap);
 }
 
