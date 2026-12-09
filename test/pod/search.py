@@ -332,9 +332,11 @@ def incremental_tests(ctx):
         d0 = {h: n for h, n in m.deque_reads.items()}
         typed(m, text)
         return sum(n - d0.get(h, 0) for h, n in m.deque_reads.items())
-    songs_h = m.word(PSYMS['se'] + OFF['lists'] + 4 * SONG)
     nc = lambda: state(m, 'nc', SONG)
+    expect(state(m, 'lists', SONG) == 0, 'an empty search has not acquired a song list')
     n_a = apply(m, 'a')
+    songs_h = state(m, 'lists', SONG)
+    expect(songs_h != 0, 'the first nonempty query acquired the song list')
     expect(nc() == 300 and n_a >= 300, f'a first query scans the whole library ({n_a} record reads, {nc()} matches)')
     n_ac = apply(m, 'ac')
     expect(nc() == 200 and n_ac <= 300 + 12, f'"ac" extends "a": only its matches are tested ({n_ac} reads); 200 match')
