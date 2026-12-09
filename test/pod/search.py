@@ -28,7 +28,8 @@ RET_REPEAT = 8
 # struct se (patch/search.c), field by field: the offsets are worked out from the declaration, and checked against the payload's own state in `state()`
 _FIELDS = [('win', 4), ('view', 4), ('sv', 4), ('list', 4), ('status', 4), ('chips', 4), ('chl', 4), ('field', 4), ('st_title', 4), ('st_sub', 4), ('st_chip', 4), ('st_chip_on', 4),
            ('query', 64), ('typed', 64), ('q', 264), ('pq', 264), ('toff', 32), ('tlen', 32), ('nterms', 4), ('nq', 4), ('pn', 4), ('have_prev', 4), ('loaded', 4),
-           ('lists', 16), ('n', 16), ('cand', 16), ('sc', 16), ('nc', 16), ('rows', 4), ('nrows', 4), ('chip', 4), ('content', 4), ('lo', 4), ('hi', 4), ('chip_x', 24), ('chip_sx', 4), ('chip_down', 4),
+           ('lists', 16), ('n', 16), ('cand', 16), ('sc', 16), ('nc', 16), ('scan_i', 4), ('scan_out', 4), ('scan', 4), ('scan_ext', 4),
+           ('rows', 4), ('nrows', 4), ('chip', 4), ('content', 4), ('lo', 4), ('hi', 4), ('chip_x', 24), ('chip_sx', 4), ('chip_down', 4),
            ('chip_dx', 4), ('chip_sx0', 4), ('chip_drag', 4), ('chip_text', 480), ('chip_len', 20), ('press', 4), ('down', 4), ('down_x', 4), ('down_y', 4), ('pressing', 4),
            ('wait', 4), ('timer', 4), ('chev', 4)]
 OFF, _o = {}, 0
@@ -801,11 +802,23 @@ def split_tests(ctx):
         expect(('window_open', 'm1plus_albums') in m.calls, 'on: a tap on the split name opens the Albums page')
 
 
+def measured_query(m, text):
+    """Total and peak timer work until the local results are complete."""
+    m.call(PSYMS['se_on_text'], a0=m.cstr(text), count=2000000)
+    costs = []
+    for _ in range(160):
+        m.call(PSYMS['se_tick'], count=900000000)
+        costs.append(m.icount)
+        if not state(m, 'wait') and not state(m, 'scan'):
+            return sum(costs), max(costs)
+    raise AssertionError('local query never completed')
+
+
 def perf_tests(ctx):
     """A big library: an empty tick, the first query (load plus full scan), extending queries and a shortening query."""
     expect = ctx.expect
     if not PERF: return
-    for count in (5000, 20000):
+    for count in (5000, 10000, 20000):
         words = ('qzebra', 'alpha', 'beta', 'gamma', 'delta', 'omega', 'sigma', 'theta')   # one title in eight has the rare word the first query is for
         songs = [(f'{words[i % 8]} {i} Ünder ñandú', f'Artist {i % 300}', f'Album {i % 800}') for i in range(count)]
         m = opened(songs, [f'Artist {i}' for i in range(300)], [(f'Album {i}', f'Artist {i % 300}') for i in range(800)])
@@ -813,23 +826,36 @@ def perf_tests(ctx):
         m.call(PSYMS['se_tick'], count=900000000)
         load = m.icount
         expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'the empty tick does not read the library')
-        m.call(PSYMS['se_on_text'], a0=m.cstr('qz'), count=2000000)
-        for _ in range(D['SE_DEBOUNCE']): m.call(PSYMS['se_tick'], count=900000000)
-        first = m.icount
-        m.call(PSYMS['se_on_text'], a0=m.cstr('qzeb'), count=2000000)
-        for _ in range(D['SE_DEBOUNCE']): m.call(PSYMS['se_tick'], count=900000000)
-        ext = m.icount
-        m.call(PSYMS['se_on_text'], a0=m.cstr('qzeb 4'), count=2000000)
-        for _ in range(D['SE_DEBOUNCE']): m.call(PSYMS['se_tick'], count=900000000)
-        ext2 = m.icount
-        m.call(PSYMS['se_on_text'], a0=m.cstr('x'), count=2000000)
-        for _ in range(D['SE_DEBOUNCE']): m.call(PSYMS['se_tick'], count=900000000)
-        scan = m.icount
+        first, cold_peak = measured_query(m, 'qz')
+        ext, _ = measured_query(m, 'qzeb')
+        ext2, _ = measured_query(m, 'qzeb 4')
+        scan, warm_peak = measured_query(m, 'x')
         print(f'PERF {count}: read {load / 1e6:.1f} M, first query "qz" {first / 1e6:.1f} M, "qzeb" (extends) {ext / 1e6:.1f} M, "qzeb 4" {ext2 / 1e6:.1f} M, "x" (a scan) {scan / 1e6:.1f} M')
         per = scan / count
         expect(per < 6000, f'{count} songs: a full scan costs {scan / 1e6:.1f} M payload instructions ({per:.0f} a song)')
         expect(ext < first * 0.5 and ext2 < first * 0.5, f'{count} songs: an extending query ({ext / 1e6:.1f} M) and the next one ({ext2 / 1e6:.1f} M) cost under half of the first scan ({first / 1e6:.1f} M)')
         expect(load < 3_000_000, f'{count} songs: the first tick does not search ({load / 1e6:.2f} M besides the stock queries)')
+        expect(cold_peak < 7_000_000 and warm_peak < 4_000_000, f'{count} songs: bounded cold/warm ticks ({cold_peak / 1e6:.2f}/{warm_peak / 1e6:.2f} M)')
+
+
+def superseded_tests(ctx):
+    """Never publish results or reuse a partial prefix cache from an older local query."""
+    expect = ctx.expect
+    songs = [(f'Abba {i} {"Late" if i >= 800 else "Early"}', 'Artist', 'Album') for i in range(1100)]
+    m = opened(songs, [], [])
+    typed(m, 'abba')
+    m.call(PSYMS['se_on_text'], a0=m.cstr('abba early'), count=2000000)
+    for _ in range(DEBOUNCE): m.call(PSYMS['se_tick'], count=900000000)
+    expect(state(m, 'scan') != 0 and not rows(m), 'long extension leaves a partial cache with no published rows')
+    chip(m, CH_SONGS)
+    expect(not rows(m), 'changing chips cannot expose partial results')
+    m.call(PSYMS['se_on_text'], a0=m.cstr('abba late'), count=2000000)
+    at = state(m, 'scan_i')
+    for _ in range(DEBOUNCE - 1): m.call(PSYMS['se_tick'], count=900000000)
+    expect(state(m, 'scan_i') == at and not rows(m), 'the superseded scan does no further work during debounce')
+    ticks(m)
+    expect(state(m, 'nc', SONG) == 300 and len(titles(m)) == 200 and
+           all(t.endswith('Late') for t in titles(m)), 'the replacement publishes the complete, correctly ranked match set')
 
 
 def loader_tests(ctx):
@@ -1143,9 +1169,8 @@ def pinyin_tests(ctx):
         for mm in (base, init):
             assert mm.call(PSYMS['search_open'], count=40000000) == 0
             mm.call(PSYMS['se_tick'], count=900000000)
-            mm.count(); mm.call(PSYMS['se_on_text'], a0=mm.cstr('zjl'), count=2000000)
-            for _ in range(D['SE_DEBOUNCE']): mm.call(PSYMS['se_tick'], count=900000000)
-            costs.append(mm.icount)
+            mm.count()
+            costs.append(measured_query(mm, 'zjl')[0])
         print(f'PERF pinyin {count}: first query without the engine {costs[0] / 1e6:.1f} M, with initials {costs[1] / 1e6:.1f} M')
         expect(costs[1] < costs[0] * 3.5 and costs[1] / count < 9000, f'{count} Chinese songs: the first scan with initials costs {costs[1] / 1e6:.1f} M instructions ({costs[1] / count:.0f} a song; {costs[0] / 1e6:.1f} M without)')
 
@@ -1703,4 +1728,4 @@ def fav_star_tests(ctx):
     expect(nq(m) == 0, 'a source\'s songs never read the set')
 
 
-SECTIONS = [recent_tests, fold_tests, query_tests, phrase_tests, pinyin_tests, rank_tests, incremental_tests, page_tests, chips_tests, scope_tests, chip_cover_tests, live_tests, tap_tests, perf_tests, loader_tests, entry_tests, return_tests, embed_tests, asset_tests, src_tests, split_tests, hold_tests, fav_star_tests]   # tools/check.py runs each as its own task
+SECTIONS = [recent_tests, fold_tests, query_tests, phrase_tests, pinyin_tests, rank_tests, incremental_tests, page_tests, chips_tests, scope_tests, chip_cover_tests, live_tests, tap_tests, perf_tests, superseded_tests, loader_tests, entry_tests, return_tests, embed_tests, asset_tests, src_tests, split_tests, hold_tests, fav_star_tests]   # tools/check.py runs each as its own task

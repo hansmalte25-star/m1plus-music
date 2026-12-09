@@ -85,6 +85,8 @@ static struct {
     unsigned *cand[SE_KINDS]; /* the records that match, in library order */
     unsigned char *sc[SE_KINDS]; /* ... and how well */
     unsigned nc[SE_KINDS];
+    unsigned scan_i, scan_out;
+    int scan, scan_ext; /* scan = 1 + kind while matching locally; 0 when no slices remain */
     se_row_t *rows;
     int nrows, chip, content;
     int lo, hi; /* the chips of the page: all of them, or only the scope's (lo = scope, hi = lo + 1) */
@@ -615,7 +617,7 @@ static void se_free_data(void) {
         se.lists[k] = (void *)0, se.cand[k] = (unsigned *)0, se.sc[k] = (unsigned char *)0;
         se.n[k] = se.nc[k] = 0;
     }
-    se.have_prev = se.loaded = 0;
+    se.have_prev = se.loaded = se.scan = 0;
 }
 
 /* The stock song list the rows index is still the one in *pdeq_showlist (another page's query replaces it). */
@@ -676,27 +678,41 @@ sized:
 
 /* The records that match the query now. When its folding starts with the folding of the query the candidates are of, every match is among them: only those are tested (in place: a match
  * is written at or before where it was read). Otherwise the whole list is. */
-static void se_search(void) {
-    int k, ext = se.have_prev && se.pn > 0 && se.nq >= se.pn;
-    unsigned i, key[SE_KEY + 2], key2[SE_KEY + 2], pn, kn;
-    for (i = 0; ext && i < (unsigned)se.pn; ++i)
-        if (se.q[i] != se.pq[i]) ext = 0;
+static void se_server_rows(void) {
+    int k;
     for (k = 0; k < SE_KINDS; ++k) {
-        unsigned m, w = 0;
+        unsigned i;
+        se.nc[k] = se.cand[k] && se.nterms ? se.n[k] : 0;
+        for (i = 0; i < se.nc[k]; ++i) se.cand[k][i] = i, se.sc[k][i] = 1;
+    }
+}
+
+static void se_scan_start(void) {
+    unsigned i;
+    se.scan_ext = se.have_prev && se.pn > 0 && se.nq >= se.pn;
+    for (i = 0; se.scan_ext && i < (unsigned)se.pn; ++i)
+        if (se.q[i] != se.pq[i]) se.scan_ext = 0;
+    se.have_prev = 0; /* an interrupted in-place pass leaves no complete prefix cache */
+    se.scan = 1;
+    se.scan_i = se.scan_out = 0;
+}
+
+static int se_scan_step(void) {
+    unsigned budget = SE_SCAN_ROWS, key[SE_KEY + 2], key2[SE_KEY + 2], pn, kn;
+    for (; se.scan <= SE_KINDS; ++se.scan, se.scan_i = se.scan_out = 0) {
+        int k = se.scan - 1;
+        unsigned m;
         void *list = se.lists[k];
         if (!list || !se.cand[k] || !se.nterms ||
             (se.hi - se.lo == 1 && k != se_chip_kind[se.lo])) { /* a scoped page matches its own type only */
             se.nc[k] = 0;
             continue;
         }
-        if (se.src) { /* every result is a match, in the server's order, all of one quality */
-            for (i = 0; i < se.n[k]; ++i) se.cand[k][i] = i, se.sc[k][i] = 1;
-            se.nc[k] = se.n[k];
-            continue;
-        }
-        m = ext ? se.nc[k] : se.n[k];
-        for (i = 0; i < m; ++i) {
-            unsigned idx = ext ? se.cand[k][i] : i;
+        m = se.scan_ext ? se.nc[k] : se.n[k];
+        for (; se.scan_i < m; ++se.scan_i, --budget) {
+            unsigned idx;
+            if (!budget) return 1;
+            idx = se.scan_ext ? se.cand[k][se.scan_i] : se.scan_i;
             void *rec = deque_at(list, idx);
             int tier;
             if ((k == SE_ARTIST || k == SE_ALBUM) && *(int *)((char *)rec + REC_ID) == -1)
@@ -713,13 +729,15 @@ static void se_search(void) {
                 t2 = se_test(key2, kn, pn);
                 if (t2 >= 0 && (tier < 0 || t2 < tier)) tier = t2;
             }
-            if (tier >= 0) se.cand[k][w] = idx, se.sc[k][w++] = (unsigned char)tier;
+            if (tier >= 0) se.cand[k][se.scan_out] = idx, se.sc[k][se.scan_out++] = (unsigned char)tier;
         }
-        se.nc[k] = w;
+        se.nc[k] = se.scan_out;
     }
+    se.scan = 0;
     memcpy(se.pq, se.q, sizeof se.q);
     se.pn = se.nq;
     se.have_prev = se.nterms != 0;
+    return 0;
 }
 
 /* ---------------------------------------------------------------------------
@@ -756,6 +774,7 @@ static void se_build(void) {
     unsigned j;
     se.nrows = 0;
     se.press = se.down = 0;
+    if (se.scan) return; /* partially compacted candidate buffers are not results */
     if (se.chip == CH_TOP) {
         for (t = 0; t < SE_TIERS; ++t)
             for (o = 0; o < SE_KINDS; ++o)
@@ -885,8 +904,8 @@ static void se_layout(void) {
     widget_set_prop_int(se.sv, "virtual_h", h);
     if (off > h - SE_LIST_H) widget_set_prop_int(se.sv, "yoffset", h - SE_LIST_H);
     m1_show(se.list, se.nrows != 0 || se.rm);
-    m1_show(se.status, se.nrows == 0 && se.nterms != 0 && !se.srch);
-    if (se.nrows == 0 && se.nterms != 0) {
+    m1_show(se.status, se.nrows == 0 && se.nterms != 0 && !se.srch && !se.scan);
+    if (se.nrows == 0 && se.nterms != 0 && !se.scan) {
         if (se.src && se.rc != SBA_OK && se.rc != SBA_CANCELLED)
             widget_set_text_utf8(
                 se.status, se.rc == SBA_NOTFOUND
@@ -919,7 +938,8 @@ static void se_apply(void) {
      * starts only after the existing key debounce, giving the typed text a paint turn. */
     se_set_query(se.typed);
     if (se.nterms && (!se.loaded || !se_valid())) se_load();
-    se_search();
+    se_scan_start();
+    if (se_scan_step() && se.sheet.on) rowmenu_close(&se.sheet);
     widget_set_prop_int(se.sv, "yoffset", 0);
     se_build();
     se_layout();
@@ -1517,6 +1537,17 @@ static int se_tick(const void *timer) {
         se_apply();
         return RET_REPEAT;
     }
+    if (se.wait > 0) return RET_REPEAT;
+    if (se.scan) {
+        if (!se_valid())
+            se_apply(); /* stock replaced its deque; discard partial candidates before touching a record */
+        else if (!se_scan_step()) {
+            se_build();
+            se_layout();
+            se_redraw();
+        }
+        return RET_REPEAT;
+    }
     if (se.src && se.srch && sba_gen() + sba_cover_gen() != se.sgen) { /* the results are in */
         int st;
         se.sgen = sba_gen() + sba_cover_gen();
@@ -1529,7 +1560,7 @@ static int se_tick(const void *timer) {
                 se_free_data();
             else
                 se_load();
-            se_search();
+            se_server_rows();
             se_build();
             se_layout();
         }

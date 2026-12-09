@@ -73,12 +73,15 @@ the page opens or the user types.
    a Search page exists or the window is missing; callers then open the stock page.
 2. `se_on_text` runs on every change of the committed text and sets a debounce of 5 ticks. Pinyin
    still being composed is not searched until a candidate is taken.
-3. One timer (`se_tick`, 40 ms, started on demand) counts down and applies the text 200 ms after the
-   last keystroke. Between queries it loads one cover.
+3. One timer (`se_tick`, 40 ms, started on demand) begins local matching after five ticks
+   (nominally 200 ms). It matches at most 384 candidates per tick across all types, then publishes
+   ranked rows only for a complete query. New input pauses the scan immediately; the replacement
+   query never reuses a partly compacted prefix cache. Between queries it loads one cover.
 4. The library is read once, after the first nonempty query's debounce (not when the empty page opens): artists (`0xf004`), albums (`cc_albums`),
    playlists (`0xf00b`), copied; songs (`0xf001`) left in `*pdeq_showlist`, not copied. The songs
    query is last and `g_class_type` is set back to `0xf001`, because the stock album page under
    this page re-runs its query when the class differs. Search never touches the cover-task list.
+   Stock list calls are synchronous; their latency is separate from the bounded matcher.
 5. Another page's query replaces `*pdeq_showlist`. `se_valid` is checked on return, on a song tap
    and on paint; a stale list is re-read and searched again. A song tap that found it stale is lost.
 6. The keyboard hides on a list drag and on the action key (reads `Search` here); a tap on the
