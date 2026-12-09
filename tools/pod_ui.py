@@ -2850,7 +2850,7 @@ def cache_pill():
     return pill
 
 
-# Home's Daily Mix section sits above Recently Played. Its reference artwork contains the visible heading and subtitle.
+# Home's Daily Mix section sits above Recently Played. Its reference artwork contains the visible heading.
 # The card opens the mix, and the three native buttons above it in paint order handle their own taps.
 DM_DISC_IMAGE = 'dm_disc'
 
@@ -2869,7 +2869,11 @@ def daily():
     styled(card, STATES, 'bg_image', 'dm_home')
     styled(card, STATES, 'bg_image_draw_type', 'default')
     busy = hidden(Widget('image', 284, D.DM_HOME_TOP + 9, 16, 16, [('name', 'pod_dm_busy'), ('image', SYNC_DM), ('draw_type', 'center')]))
-    sec.children = [head, card, busy]
+    sub = label('pod_dm_home_sub', D.DM_HOME_SUB_X, D.DM_HOME_SUB_Y, D.DM_HOME_SUB_W, D.DM_HOME_SUB_H,
+                D.DM_HOME_SUBTITLE, D.DM_HOME_SUB_PX, '#C7C7CA', 'left')
+    sub.set('sensitive', 'false')
+    styled(sub, ('normal',), 'text_align_v', 'middle')
+    sec.children = [head, card, busy, sub]
     for name, icon, x in D.DM_HOME_BUTTONS:
         image = 'dm_home_' + icon
         sec.children.append(Widget('button', D.DM_X + x, D.DM_HOME_TOP + D.DM_HOME_BUTTON_Y, D.DM_HOME_BUTTON_W, D.DM_HOME_BUTTON_H, [
