@@ -439,6 +439,7 @@ def tr(m, name):
 SHEET_WIDGETS = ('rm_scrim', 'rm_card') + tuple(f'rm_item{i}' for i in range(7)) + tuple(f'rm_label{i}' for i in range(7)) + tuple(f'rm_icon{i}' for i in range(7)) + ('rm_hair0', 'rm_hair1')
 
 
+@both_surfaces
 def sheet_tests(ctx):
     """Home grid long-press sheets: a song opens 2 rows (Play | Unpin Song), a playlist or an album 6 (Play, Shuffle | Unpin Playlist / Unpin Album, Add to Playlist | Play Next, Play After), the groups apart by a hairline; switching between them restores labels, icons and visibility; Play Next and Play After queue every track of the album or playlist in order via upnext_add; Add to Playlist marks every track for the picker."""
     expect = ctx.expect
@@ -469,7 +470,7 @@ def sheet_tests(ctx):
         m.call(PSYMS['pn_open_sheet'], a0=tile, count=900000000)
         placed = [(m.s32(card + 4), m.s32(card + 8), m.s32(card + 0xc))]
         glass = m.props.get((card, 'style:normal:bg_image'))
-        expect(placed == [(450 - 50 * rows, 320, 50 * rows)] and glass == f'pc_sheet{rows}' and m.is_shown(card),
+        expect(placed == [(450 - 50 * rows, 320, 50 * rows)] and glass == surface_asset(f'pc_sheet{rows}') and m.is_shown(card),
                f'tile {tile}: the sheet opens {rows} rows high on pc_sheet{rows} ({placed}, {glass})')
         if rows == 2:
             expect(not m.is_shown(m.widgets['rm_item2']) and not m.is_shown(m.widgets['rm_item3']) and not m.is_shown(m.widgets['rm_item4'])
@@ -548,6 +549,7 @@ def sheet_tests(ctx):
     expect(H.parse(m.fs[PINS]) == [ENTRIES[1]] and not m.is_shown(card), 'Unpin Album on slot 2 removes the album\'s line')
 
 
+@both_surfaces
 def recent_sheet_tests(ctx):
     """A Recently Played tile on Home held RM_LONG_MS opens the six-row album sheet (Play, Shuffle | Pin Album / Unpin Album by the pins file, Add to Playlist | Play Next, Play After) and its release opens no album; a drift, an abort or an early release cancels
     the hold; Pin Album writes the album's line (the tile's title, cover key and track path), Unpin Album removes it; Play Next / Play After queue the album via upnext_add; Play and Shuffle read the stock album list."""
@@ -575,7 +577,7 @@ def recent_sheet_tests(ctx):
     expect(len(timers()) == 1 and timers()[0][2] == O['RM_LONG_MS'] and not m.is_shown(m.widgets['rm_card']), f'a press on a Recently Played tile arms the one {O["RM_LONG_MS"]} ms hold, nothing is open yet')
     m.call(PSYMS['rm_on_hold'], count=900000000)
     card = m.widgets['rm_card']
-    expect(m.is_shown(card) and m.props.get((card, 'style:normal:bg_image')) == 'pc_sheet6'
+    expect(m.is_shown(card) and m.props.get((card, 'style:normal:bg_image')) == surface_asset('pc_sheet6')
            and tr(m, 'rm_label1') == 'Shuffle' and tr(m, 'rm_label4') == 'Play Next' and m.props.get((m.widgets['rm_icon4'], 'image')) == 'rm_ic_next'
            and tr(m, 'rm_label2') == 'Pin Album' and m.props.get((m.widgets['rm_icon2'], 'image')) == 'rm_ic_pin' and tr(m, 'rm_label3') == 'Add to Playlist'
            and all(m.is_shown(m.widgets[f'rm_item{i}']) for i in range(6)),
@@ -747,6 +749,7 @@ def reorder_tests(ctx):
 ARTISTS = ('Miles Davis', 'Nina Simone', 'The Beatles')
 
 
+@both_surfaces
 def artist_tests(ctx):
     """Artist pins (kind r): the model, the calls (identity by name, the photo's cache key, no path), the circle tiles (photo, or the Artists page's placeholder, corners black), a tap opens the artist's Albums page, the sheet
     (Play, Shuffle, Unpin Artist), and the library check."""
@@ -831,7 +834,7 @@ def artist_tests(ctx):
     m = mk([me, ns])
     m.call(PSYMS['pn_open_sheet'], a0=1, count=900000000)
     card = m.widgets['rm_card']
-    expect(m.is_shown(card) and tr(m, 'rm_label2') == 'Unpin Artist' and tr(m, 'rm_label1') == 'Shuffle' and m.props.get((card, 'style:normal:bg_image')) == 'pc_sheet3', 'the sheet: Play, Shuffle, Unpin Artist on the three-row glass')
+    expect(m.is_shown(card) and tr(m, 'rm_label2') == 'Unpin Artist' and tr(m, 'rm_label1') == 'Shuffle' and m.props.get((card, 'style:normal:bg_image')) == surface_asset('pc_sheet3'), 'the sheet: Play, Shuffle, Unpin Artist on the three-row glass')
     m.calls = []; m.click('rm_item1', count=900000000)
     got = [c for c in m.calls if c[0] == 'songs_play_artist']
     expect(got == [('songs_play_artist', ('Nina Simone',), 0xf004, 2)] and not m.is_shown(card), f'Shuffle plays all the artist\'s songs in the shuffle mode ({got})')
@@ -1164,6 +1167,7 @@ def tiles_paint(m):
     return [b for b in m.blits if b[2][2:] == (90, 90)]
 
 
+@both_surfaces
 def folder_tests(ctx):
     """Folder pins (kind f): the model (key = FNV-1a of the path, cover keys like a playlist's, a path of three components or more), the calls (pin, has, unpin, label, the storage refused, the cap, the strict read), the cover keys from ONE album-list query
     over the folder's range of paths (distinct, four at most, zeros after, none on a failed query), the tile (the mosaic, one cover, the folder placeholder), a tap (folders_open_pin, Not found) and the sheet (with files, without)."""
@@ -1300,7 +1304,7 @@ def folder_tests(ctx):
     labs = [tr(m, f'rm_label{i}') for i in range(5)]
     icons = [m.props.get((m.widgets[f'rm_icon{i}'], 'image')) for i in range(5)]
     expect(m.is_shown(card) and labs == ['Play', 'Shuffle', 'Unpin Folder', 'Play Next', 'Play After'] and icons == ['rm_ic_pplay', 'rm_ic_pshuffle', 'rm_ic_unpin', 'rm_ic_next', 'rm_ic_after']
-           and m.props.get((card, 'style:normal:bg_image')) == 'pc_sheet5' and m.is_visible(m.widgets['rm_hair0']) and m.is_visible(m.widgets['rm_hair1']) and not m.is_shown(m.widgets['rm_item5']),
+           and m.props.get((card, 'style:normal:bg_image')) == surface_asset('pc_sheet5') and m.is_visible(m.widgets['rm_hair0']) and m.is_visible(m.widgets['rm_hair1']) and not m.is_shown(m.widgets['rm_item5']),
            f'a folder with files: five rows in three groups on the five-row glass ({labs}, {icons})')
     m.click('rm_item0', count=900000000)
     expect([c for c in m.calls if c[0] == 'folders_play_pin'] == [('folders_play_pin', JAZZ, 0)] and not m.is_shown(card), 'Play: folders_play_pin in order')
@@ -1317,7 +1321,7 @@ def folder_tests(ctx):
     expect(H.parse(m.fs[PINS]) == [none, ENTRIES[0]], 'Unpin Folder removes the line')
     m = mk([four, none])   # no files (folders_pin_files answers NULL)
     m.calls = []; m.call(PSYMS['pn_open_sheet'], a0=1, count=900000000)
-    expect(m.is_shown(card := m.widgets['rm_card']) and tr(m, 'rm_label0') == 'Unpin Folder' and m.props.get((m.widgets['rm_icon0'], 'image')) == 'rm_ic_unpin' and m.props.get((card, 'style:normal:bg_image')) == 'pc_sheet1'
+    expect(m.is_shown(card := m.widgets['rm_card']) and tr(m, 'rm_label0') == 'Unpin Folder' and m.props.get((m.widgets['rm_icon0'], 'image')) == 'rm_ic_unpin' and m.props.get((card, 'style:normal:bg_image')) == surface_asset('pc_sheet1')
            and not m.is_shown(m.widgets['rm_item1']) and not m.is_visible(m.widgets['rm_hair0']), 'a folder without files: the single row Unpin Folder on the one-row glass')
     m.click('rm_item0', count=900000000)
     expect(H.parse(m.fs[PINS]) == [four], 'and it unpins')
@@ -1326,6 +1330,7 @@ def folder_tests(ctx):
 POD = '/mnt/mmc/Podcasts'
 
 
+@both_surfaces
 def show_tests(ctx):
     """Show pins (kind c): the model (key = pc_hash of the folder name, no cover key, a folder name for a path), the calls (pin, has, unpin, label, names that cannot be pinned, the cap), the tile (the show's own picture, the
     placeholder without one or when it does not decode), a tap (podcasts_open_show by the key, Not found) and the sheet (Play Latest | Unpin Show)."""
@@ -1456,7 +1461,7 @@ def show_tests(ctx):
     m.calls = []; m.call(PSYMS['pn_open_sheet'], a0=0, count=900000000)
     labs = [tr(m, f'rm_label{i}') for i in range(2)]
     icons = [m.props.get((m.widgets[f'rm_icon{i}'], 'image')) for i in range(2)]
-    expect(m.is_shown(card) and labs == ['Play Latest', 'Unpin Show'] and icons == ['rm_ic_pplay', 'rm_ic_unpin'] and m.props.get((card, 'style:normal:bg_image')) == 'pc_sheet2' and m.is_visible(m.widgets['rm_hair0']) and not m.is_shown(m.widgets['rm_item2']),
+    expect(m.is_shown(card) and labs == ['Play Latest', 'Unpin Show'] and icons == ['rm_ic_pplay', 'rm_ic_unpin'] and m.props.get((card, 'style:normal:bg_image')) == surface_asset('pc_sheet2') and m.is_visible(m.widgets['rm_hair0']) and not m.is_shown(m.widgets['rm_item2']),
            f'a show: Play Latest, then Unpin Show after a hairline, on the two-row glass ({labs}, {icons})')
     m.click('rm_item0', count=900000000)
     expect([c for c in m.calls if c[0] == 'podcasts_play_latest'] == [('podcasts_play_latest', s1[1])] and not m.is_shown(card) and not toasts(m), 'Play Latest: podcasts_play_latest with the key')

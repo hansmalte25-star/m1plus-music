@@ -663,6 +663,7 @@ def src_tests(ctx):
     expect('4 tracks' in subs, f'the tracks arrive: the list\'s own count ({subs})')
 
 
+@both_surfaces
 def stock_tests(ctx):
     expect, page = ctx.expect, ctx.page
     row = next(i for i, r in enumerate(page.rows) if r.label == 'Playlists')
@@ -967,12 +968,12 @@ def stock_tests(ctx):
     expect(vis(m, 'vs_card') == (0, 0) and vis(m, 'vs_scrim') == (0, 0), 'a tap on the scrim closes the menu')
     # the list-plus button opens its own card (the actions); one card at a time: while either is open a tap on the other button is ignored
     m.click('btn_plactions')
-    expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1) and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass4', 'the list-plus button shows the card and the scrim')
+    expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1) and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass4'), 'the list-plus button shows the card and the scrim')
     m.calls = []; m.click('btn_more'); m.click('btn_plactions')
     expect(vis(m, 'vs_card') == (1, 1) and not [c for c in m.calls if c[0] == 'widget_set_visible' and c[1] == m.widgets['vs_card']], 'while the list-plus button\'s card is open a tap on the "..." or the list-plus button changes nothing (the scrim lies over them, and the handlers ignore it too)')
     m.click('vs_scrim')
     m.click('btn_more'); m.click('btn_plactions')
-    expect(vis(m, 'vs_card') == (1, 1) and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass6' and vis(m, 'vs_item6') == (0, 0) and vis(m, 'vs_item4') == (1, 1),
+    expect(vis(m, 'vs_card') == (1, 1) and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass6') and vis(m, 'vs_item6') == (0, 0) and vis(m, 'vs_item4') == (1, 1),
            'while the "..." card is open the list-plus button is ignored: it still holds Grid and List, not the actions')
     m.click('vs_scrim')
     # New playlist: our keyboard opens (stock's T9 dialog is gone); its Done calls pl_named: createPlayListItem on the freshly read stock list, then the page reads again.
@@ -1047,11 +1048,11 @@ def stock_tests(ctx):
     ACTS, MORE = (6, 7, 8, 9), (4, 5, 0, 1, 2, 3)
     m, _ = card_for('en_US', px, button='btn_plactions')
     expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1) and [vis(m, f'vs_item{i}') for i in ACTS] == [(1, 1)] * 4 and [vis(m, f'vs_item{i}') for i in (0, 1, 2, 3, 4, 5)] == [(0, 0)] * 6
-           and moved_of(m, ACTS) == [(0, 50 * k) for k in range(4)] and vis(m, 'vs_hair')[0] == 0 and glass(m) == ['vs_glass4'] * 3,
+           and moved_of(m, ACTS) == [(0, 50 * k) for k in range(4)] and vis(m, 'vs_hair')[0] == 0 and glass(m) == [surface_asset('vs_glass4')] * 3,
            f'the list-plus button\'s card: the four actions in four rows packed from the top, no hairline, vs_glass4 ({moved_of(m, ACTS)})')
     m, _ = card_for('en_US', px)
     expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1) and [vis(m, f'vs_item{i}') for i in MORE] == [(1, 1)] * 6 and [vis(m, f'vs_item{i}') for i in (6, 7, 8, 9)] == [(0, 0)] * 4
-           and moved_of(m, MORE) == [(0, 50 * k) for k in range(6)] and vis(m, 'vs_hair')[0] == 0 and glass(m) == ['vs_glass6'] * 3
+           and moved_of(m, MORE) == [(0, 50 * k) for k in range(6)] and vis(m, 'vs_hair')[0] == 0 and glass(m) == [surface_asset('vs_glass6')] * 3
            and m.props.get((m.widgets['vs_item0'], 'style:normal:border_width')) in (None, 1),
            f'the "..." card: Grid, List, Title, Date Added, Last Played, Updated in six rows, the hairline is Title\'s top border, vs_glass6 ({moved_of(m, MORE)})')
     expect([vis(m, f'vs_tick{i}')[0] for i in (4, 5, 0, 1, 2, 3)] == [1, 0, 1, 0, 0, 0] and [utf8(c[2]) for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['vs_sub0']] == ['A–Z'],
@@ -1062,7 +1063,7 @@ def stock_tests(ctx):
     expect(vis(m, 'vs_tick0')[0] == 1 and [utf8(c[2]) for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['vs_sub0']] == ['Z–A']
            and moved_of(m, (0,)) == [(0, 100)], 'with the saved order Z–A, Title is ticked, "Z–A" under it (Title is the third row)')
     m.click('vs_scrim'); m.click('btn_plactions'); m.click('vs_scrim'); m.click('btn_more')
-    expect(m.props.get((m.widgets['vs_item0'], 'style:normal:border_width')) == 1 and glass(m) == ['vs_glass6'] * 3,
+    expect(m.props.get((m.widgets['vs_item0'], 'style:normal:border_width')) == 1 and glass(m) == [surface_asset('vs_glass6')] * 3,
            'the card offered again after the list-plus button\'s gets the hairline back (Title\'s top border) and the same glass')
     for loc in pod_i18n.LOCALES:
         m, texts = card_for(loc, px, button='btn_plactions')
@@ -1318,6 +1319,7 @@ def stock_tests(ctx):
     expect(vis(m, 'view_grid') == (1, 1) and m.props.get((m.widgets['label_title'], 'visible'), 0) == 0, 'the empty page keeps the large title; the small title stays hidden')
 
 
+@both_surfaces
 def hold_tests(ctx):
     """The long press (docs/modules/pins.md): a playlist held RM_LONG_MS on the library's Playlists page (grid and list) opens the six-row sheet (Play, Shuffle | Pin Playlist / Unpin Playlist by the pins
     file, Add to Playlist | Play Next, Play After) and its release opens no playlist; Play and Shuffle play that playlist; Pin writes the page's mosaic keys; Play Next / Play After queue its songs in order, Add to Playlist marks them all for the picker; no hold in select mode, in the picker, on a source's page or under a card."""
@@ -1360,7 +1362,7 @@ def hold_tests(ctx):
         expect(len(timers(m)) == 1 and timers(m)[0][2] == O['RM_LONG_MS'] and not shown(m), f'{mode}: a press on a playlist arms the one {O["RM_LONG_MS"]} ms timer')
         m.call(PSYMS['rm_on_hold'], count=900000000)
         expect(shown(m) and m.wtext[m.widgets['rm_label2']] == 'Pin Playlist' and m.props.get((m.widgets['rm_icon2'], 'image')) == 'rm_ic_pin', f'{mode}: held, the sheet opens with Pin Playlist and the pin glyph')
-        expect(m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet6' and [m.wtext[m.widgets[f'rm_label{i}']] for i in (0, 1, 3, 4, 5)] == ['Play', 'Shuffle', 'Add to Playlist', 'Play Next', 'Play After']
+        expect(m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet6') and [m.wtext[m.widgets[f'rm_label{i}']] for i in (0, 1, 3, 4, 5)] == ['Play', 'Shuffle', 'Add to Playlist', 'Play Next', 'Play After']
                and all(RM.vis(m, f'rm_item{i}') == (1, 1) for i in range(6)), f'{mode}: six rows on pc_sheet6: Play, Shuffle | Pin Playlist, Add to Playlist | Play Next, Play After')
         m.calls = []; up(m, y)
         expect(shown(m) and not opened(m.calls), f'{mode}: the release opens no playlist and leaves the sheet open')
@@ -1431,6 +1433,7 @@ MAGIC = b'M1PLMETA 1\n'
 PLS_FILE = '/mnt/data/m1plus/playlists-sort'
 
 
+@both_surfaces
 def sort_tests(ctx):
     """The date orders and their times (patch/plmeta.c, docs/modules/playlists.md "Order"): the meta file's parse, write and refusals, the stamps, the four sort rows and their codes."""
     expect = ctx.expect
@@ -1650,7 +1653,7 @@ def sort_tests(ctx):
     for saved in (b'1\n', b'c\n'):
         m = fresh(meta); m.fs[PLS_FILE] = saved; src = m.fake_src(); m.call(PSYMS['playlists_open_src'], a0=src, count=60000000)
         m.calls = []; m.click('btn_more')
-        expect([vis(m, f'vs_item{i}') for i in (0, 1, 2, 3)] == [(1, 1), (0, 0), (0, 0), (0, 0)] and vis(m, 'vs_tick0')[0] == 1 and sub_text(m, 0) == ['A–Z'] and 'vs_glass3' in [m.props.get((m.widgets['vs_card'], 'style:normal:bg_image'))],
+        expect([vis(m, f'vs_item{i}') for i in (0, 1, 2, 3)] == [(1, 1), (0, 0), (0, 0), (0, 0)] and vis(m, 'vs_tick0')[0] == 1 and sub_text(m, 0) == ['A–Z'] and surface_asset('vs_glass3') in [m.props.get((m.widgets['vs_card'], 'style:normal:bg_image'))],
                f'a source\'s card ({saved!r}): Grid, List and Title only, Title ticked A-Z')
 
     # 8. The stamp points of this page: a new playlist, Import, Delete, Play and Shuffle from the sheet

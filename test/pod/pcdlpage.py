@@ -298,6 +298,7 @@ def tap_dots(m, i, n_ip, n_dl):
     PCP.tap(m, O['PS_DOTS_CX'], y, off=max(0, y - 150))
 
 
+@both_surfaces
 def ring_tests(ctx):
     """The In Progress rows' download ring and "...": the ring (the Subscription pages' cells: step, stop square or arrow) before the grey line of a running or waiting download, none on a failed or paused one or a Downloaded row;
     the text without "Downloading"; the "..." on the four states and its sheet (Pause / Resume / Retry, Cancel Download); none in select mode."""
@@ -334,7 +335,7 @@ def ring_tests(ctx):
     to_page(m)
     for i, want in ((0, ['dlpause', 'dlcancel']), (1, ['dlpause', 'dlcancel']), (2, ['dlretry', 'dlcancel']), (3, ['dlresume', 'dlcancel'])):
         tap_dots(m, i, 4, 7)
-        expect(sheet_rows(m) == want and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2' and title(m) == 'Downloaded', f'row {i}: the sheet has {want} ({sheet_rows(m)})')
+        expect(sheet_rows(m) == want and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet2') and title(m) == 'Downloaded', f'row {i}: the sheet has {want} ({sheet_rows(m)})')
         PCP.click(m, 'pg_sh_scrim')
     tap_row(m, 0, 4, 7)
     expect(flags(m, 'pg_sh_card') == (0, 0), 'a tap on the row body opens no sheet (it pauses)')
@@ -469,6 +470,7 @@ def start_select(m):
     PCP.click(m, 'pg_sh_select')
 
 
+@both_surfaces
 def select_tests(ctx):
     """The page's select mode across both sections: marks on every row but the running one, the confirm, what Delete does to each kind of row, the playing episode kept, the totals."""
     expect = ctx.expect
@@ -476,7 +478,7 @@ def select_tests(ctx):
     to_page(m)
     PCP.click(m, 'btn_more')
     shown = [r for r in PCP.SHEET_ROWS if flags(m, f'pg_sh_{r}') == (1, 1)]
-    expect(shown == ['select'] and PCS.fixed(m.wtext.get(m.widgets['pg_sh_select_tx'], '')) == 'Select' and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1',
+    expect(shown == ['select'] and PCS.fixed(m.wtext.get(m.widgets['pg_sh_select_tx'], '')) == 'Select' and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet1'),
            f'the "..." sheet: Select (nothing is played yet, so no Delete Played Episodes) ({shown})')
     PCP.click(m, 'pg_sh_select')
     t = m.widgets['label_title']
@@ -553,6 +555,7 @@ def select_tests(ctx):
     expect(title(m) == 'Downloaded' and flags(m, 'pg_bar') == (0, 0) and flags(m, 'btn_more') == (1, 1), 'the x leaves select mode')
 
 
+@both_surfaces
 def played_tests(ctx):
     """Delete Played Episodes: the sheet row appears once the scan is done and a Downloaded episode is played; the confirm; every played file goes except the playing one; the toast; the played marks are forgotten."""
     expect = ctx.expect
@@ -567,7 +570,7 @@ def played_tests(ctx):
     settle(m)
     PCP.click(m, 'btn_more')
     shown = [r for r in PCP.SHEET_ROWS if flags(m, f'pg_sh_{r}') == (1, 1)]
-    expect(shown == ['select', 'delplayed'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2'
+    expect(shown == ['select', 'delplayed'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet2')
            and PCS.fixed(m.wtext.get(m.widgets['pg_sh_delplayed_tx'], '')) in ('Delete Played Episodes', ''), f'once it has: Select and Delete Played Episodes on the two-row glass ({shown})')
     ys = {r: [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'pg_sh_{r}']][-1][3] for r in shown}
     expect(ys == {'select': 0, 'delplayed': O['PM_ROW_H']}, f'Select on top ({ys})')

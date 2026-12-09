@@ -1352,7 +1352,7 @@ static void dm_add_playlist(void) {
     if (!n)
         pod_toast(m1_card_mounted() ? "No tracks available" : "Storage unavailable");
     else if (picker_open_list(CLASS_ALL_SONGS, list, n, sel) < 0)
-        pod_toast("Could not open the playlist picker");
+        pod_toast("Could not open playlists");
     if (list) deque_destroy(list);
 }
 
@@ -1391,7 +1391,7 @@ static int dm_on_remix(void *ctx, void *e) {
         return RET_OK;
     }
     if (!dm_today()) {
-        pod_toast("Set the date and time to update Daily Mix");
+        pod_toast("Set the date and time");
         return RET_OK;
     }
     if (dm.job && dm.job->manual) return RET_OK; /* coalesce a repeated tap */

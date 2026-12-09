@@ -278,6 +278,7 @@ def title_tests(ctx):
     expect(m.props.get((m.widgets['label_title'], 'visible')) == 0 and m.props.get((m.widgets['pg_big'], 'visible'), 1) == 1 , 'no show: the large heading, the navbar\'s title hidden')
 
 
+@both_surfaces
 def line_tests(ctx):
     """The refresh line: its words in every state, its tap (the guards, the progress dialog, the downloads that pause), its touch height; hidden when no show has a feed."""
     expect = ctx.expect
@@ -354,7 +355,7 @@ def line_tests(ctx):
     PCP.click(m, 'btn_more')
     rows_ = sibling('pcshow').sheet_state(m)[0]
     expect(flags(m, 'btn_more') == (1, 1) and rows_ == ['refresh'] and fixed(m.wtext.get(m.widgets['pg_sh_refresh_tx'], '')) == 'Refresh All' and fixed(m.wtext.get(m.widgets['pg_sh_refresh_vl'], '')) == '1h ago'
-           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', f'the "..." sheet has Refresh All with the value 1h ago ({rows_})')
+           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet1'), f'the "..." sheet has Refresh All with the value 1h ago ({rows_})')
     PCP.click(m, 'pg_sh_scrim')
     mm = opened(lambda x: [x.put(f'{RP}/{d}/.show', f'M1PLUS-SHOW 1\ntitle={d}\nfeed={F[k]}\nimage=\nchecked=0\n'.encode()) for d, k in (('Alpha Show', 'alpha'), ('Sub One', 'one'), ('Sub Two', 'two'))])
     PCP.click(mm, 'btn_more')
@@ -364,7 +365,7 @@ def line_tests(ctx):
     m = opened(lambda mm_: mm_.put('/mnt/mmc/podcasts.opml', b'<opml><body><outline xmlUrl="https://n.example/rss" text="N"/></body></opml>'))
     PCP.click(m, 'btn_more')
     rows_ = sibling('pcshow').sheet_state(m)[0]
-    expect(rows_ == ['refresh', 'import'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2', f'with something to import: Refresh All first, then Import from Card ({rows_})')
+    expect(rows_ == ['refresh', 'import'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet2'), f'with something to import: Refresh All first, then Import from Card ({rows_})')
     # a download runs: the refresh starts at once beside it and the line never says Waiting
     DL = sibling('pcdl')
     m = opened(lambda mm: mm.put(f'{RP}/Sub One/a.mp3.part', b'x' * 1000))
@@ -660,6 +661,7 @@ def grid_tests(ctx):
     expect([t for t, _ in grid(m)] == ['Late', 'alpha2', 'Beta', 'Zed'], f'the newest episode (a remote one counts) decides; equal dates by title, case aside ({[t for t, _ in grid(m)]})')
 
 
+@both_surfaces
 def sheet_tests(ctx):
     """The "..." sheet of the Shows level: Refresh All (while a show has a feed) and Import from Card (while the card has something to import), so the "..." shows only when it has a row; no Add Show row."""
     expect = ctx.expect
@@ -669,7 +671,7 @@ def sheet_tests(ctx):
            'without a feed and an import source the sheet would be empty: the "..." is hidden and out of the hit test, [Globe | Now Playing]')
     m = opened()
     PCP.click(m, 'btn_more')
-    expect(flags(m, 'btn_more') == (1, 1) and sibling('pcshow').sheet_state(m)[0] == ['refresh'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1',
+    expect(flags(m, 'btn_more') == (1, 1) and sibling('pcshow').sheet_state(m)[0] == ['refresh'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet1'),
            'with subscriptions and nothing to import the "..." shows, with Refresh All alone on the one-row glass')
     sub_txt = f'{RP}/subscriptions.txt'
     m = opened(lambda mm: mm.put(sub_txt, f'{F["three"]}\n'.encode()))
@@ -677,7 +679,7 @@ def sheet_tests(ctx):
            'with subscriptions.txt: [Globe | ... | Now Playing], one capsule')
     PCP.click(m, 'btn_more')
     shown = [r for r in PCP.SHEET_ROWS if flags(m, f'pg_sh_{r}') == (1, 1)]
-    expect(sorted(shown) == ['import', 'refresh'] and flags(m, 'pg_sh_card') == (1, 1) and flags(m, 'pg_sh_scrim') == (1, 1) and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2'
+    expect(sorted(shown) == ['import', 'refresh'] and flags(m, 'pg_sh_card') == (1, 1) and flags(m, 'pg_sh_scrim') == (1, 1) and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet2')
            , f'the sheet has two rows, Refresh All and Import from Card (the two-row glass) ({shown})')
     ys = {r: [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'pg_sh_{r}']][-1][3] for r in shown}
     expect(ys == {'refresh': 0, 'import': 50}, f'Refresh All is the row at the card\'s top, Import from Card under it ({ys})')

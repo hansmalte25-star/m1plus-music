@@ -7,6 +7,7 @@ page's release tag)."""
 import glob, hashlib, os, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 import awtk_strings, awtk_ui, mod_icons, mod_overlays, pod_i18n, pod_ui
+import matte_assets, theme_preview
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIGESTS = os.path.join(os.path.dirname(HERE), 'navbars-stock.sha256')
@@ -18,6 +19,24 @@ BUILDERS = ((0x5285ac, 0x5289d0), (0x52a1f4, 0x52a7f0), (0x534adc, 0x534ec0), (0
 ROW_LAYOUT_CALLS = (0x52a22c, 0x534ebc)
 BASELINE_ROW_LAYOUT = 0xb557e0  # compact_set_row_layout in the pinned V2.3 navbar build
 CUSTOM_SWATCH = 'default/raw/images/xx/pod_sw7.png'
+THEME_FILES = {f'default/raw/images/xx/{name}.png' for name in (*matte_assets.asset_names(), *theme_preview.NAMES)}
+TIDAL_SEARCH = 'default/raw/ui/tidal/tidal_serach_page.bin'
+
+
+def baseline_tidal(data):
+    """Undo only the new shared Caps Lock cue in this previously stock-pinned page."""
+    root = awtk_ui.parse(data)
+    pad = root.find('kb_pad')
+    shift = pad.find('kb_shifton')
+    cue = [w for w in pad.children if w.name == 'kb_caps_line']
+    assert len(cue) == 1 and cue[0].get('visible') == 'false' and cue[0].get('sensitive') == 'false'
+    assert (cue[0].x, cue[0].y, cue[0].w, cue[0].h) == (15, 121, 14, 2)
+    pad.children.remove(cue[0])
+    for state in ('normal', 'pressed', 'over', 'focused', 'disable', 'selected'):
+        key = f'style:{state}:bg_color'
+        assert shift.get(key) == '#EBEBEC'
+        shift.set(key, '#C7C7CC' if state == 'pressed' else '#E5E5EA')
+    return awtk_ui.serialize(root)
 
 
 def stock_digests(assets):
@@ -29,8 +48,10 @@ def stock_digests(assets):
         for f in sorted(glob.glob(os.path.join(assets, area, '**', '*'), recursive=True)):
             if not os.path.isfile(f): continue
             rel = os.path.relpath(f, assets); name = os.path.basename(f)
-            if (area.endswith('/ui') and name.startswith('m1plus_')) or name in OUR_FILES or (area.endswith('/ui') and name in OVERLAY_UI) or (name.endswith('.png') and name[:-4] in mod_overlays.NAMES) or (area.endswith('/images') and name.startswith(NEW_IMAGES)) or rel == CUSTOM_SWATCH: continue
+            if (area.endswith('/ui') and name.startswith('m1plus_')) or name in OUR_FILES or (area.endswith('/ui') and name in OVERLAY_UI) or (name.endswith('.png') and name[:-4] in mod_overlays.NAMES) or (area.endswith('/images') and name.startswith(NEW_IMAGES)) or rel == CUSTOM_SWATCH or rel in THEME_FILES: continue
             data = open(f, 'rb').read()
+            if rel == TIDAL_SEARCH:
+                data = baseline_tidal(data)
             if area.endswith('/strings'):   # the string tables without OUR keys (tools/pod_i18n.py TEXT, which every feature adds to) the other stock keys and their texts only
                 data = awtk_strings.serialize([kv for kv in awtk_strings.parse(data) if kv[0] not in pod_i18n.TEXT])
             h.update(rel.encode() + b'\0' + hashlib.sha256(data).digest())

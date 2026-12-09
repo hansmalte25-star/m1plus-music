@@ -1112,6 +1112,7 @@ def library_row_tests(ctx):
     expect(dict(rows(m, BKP.lib_off(m)))['Alpha'] == 'Not started · 3 parts', 'a cut manifest: the ordinary line')
 
 
+@both_surfaces
 def sheet_tests(ctx):
     """The "..." of a LibriVox book and its sheet: Playback Speed first, then Pause Download or Resume Download by the state and Delete Book; pause and resume from the sheet, Back, the Preview level without one."""
     expect = ctx.expect
@@ -1129,7 +1130,7 @@ def sheet_tests(ctx):
     m.calls = []
     BKP.click(m, 'btn_more')
     shown, rws, mv, glass = sheet(m)
-    expect(shown and rws == ['speed', 'pause', 'delete'] and [mv[r] for r in rws] == [[(0, 0)], [(0, O['PM_ROW_H'])], [(0, 2 * O['PM_ROW_H'])]] and glass == 'pc_sheet3',
+    expect(shown and rws == ['speed', 'pause', 'delete'] and [mv[r] for r in rws] == [[(0, 0)], [(0, O['PM_ROW_H'])], [(0, 2 * O['PM_ROW_H'])]] and glass == surface_asset('pc_sheet3'),
            f'while the book downloads: Playback Speed, Pause Download, Delete Book, on the three-row glass ({rws}, {mv}, {glass})')
     expect([r[2] for r in pod_ui.BK_SHEET_ROWS[:4]] == ['Playback Speed', 'Pause Download', 'Resume Download', 'Delete Book'] and pod_ui.BK_SHEET_ROWS[3][4] and not any(r[4] for r in pod_ui.BK_SHEET_ROWS[:3]), 'the labels, Delete Book red as Unsubscribe is')
     BKP.click(m, 'bk_sh_scrim')
@@ -1157,7 +1158,7 @@ def sheet_tests(ctx):
     ended(m)
     BKP.click(m, 'btn_more')
     shown, rws, mv, glass = sheet(m)
-    expect(shown and rws == ['speed', 'delete'] and mv['delete'] == [(0, O['PM_ROW_H'])] and glass == 'pc_sheet2', f'a complete book: Playback Speed and Delete Book, on the two-row glass ({rws}, {glass})')
+    expect(shown and rws == ['speed', 'delete'] and mv['delete'] == [(0, O['PM_ROW_H'])] and glass == surface_asset('pc_sheet2'), f'a complete book: Playback Speed and Delete Book, on the two-row glass ({rws}, {glass})')
     # the speed row of a LibriVox book: the value, a tap, the sheet stays
     expect(fixed(m.wtext.get(m.widgets['bk_sh_speed_vl'])) == '1×', 'Playback Speed shows 1×')
     BKP.click(m, 'bk_sh_speed')

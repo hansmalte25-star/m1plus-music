@@ -1060,6 +1060,7 @@ def level_tests(ctx):
     expect(m.props.get((m.widgets['label_status'], 'visible')) == 0 and m.props.get((m.view, 'visible')) == 1, 'Back brings the shows back')
 
 
+@both_surfaces
 def touch_tests(ctx):
     """Taps: a show opens, a cell plays (with the ones after it); stray touches do nothing."""
     expect = ctx.expect
@@ -1168,7 +1169,7 @@ def hold_tests(ctx):
         t = hold_down(m, x, y + dy)
         expect(len(t) == 1 and t[0][2] == LONG and not sheet_shown(m), f'a press on a cell\'s {what} arms one {LONG} ms timer; nothing is open yet')
         hold_fire(m)
-        expect(sheet_shown(m) and sheet_rows_of(m) == ['play', 'rm', 'save', 'mark'] and sheet_glass(m) == 'pc_sheet4', f'held on a cell\'s {what}: the cell sheet, Play first ({sheet_rows_of(m)})')
+        expect(sheet_shown(m) and sheet_rows_of(m) == ['play', 'rm', 'save', 'mark'] and sheet_glass(m) == surface_asset('pc_sheet4'), f'held on a cell\'s {what}: the cell sheet, Play first ({sheet_rows_of(m)})')
         m.calls.clear(); release(m, x, y + dy)
         expect(sheet_shown(m) and not navs(m), 'the release afterwards plays nothing; the sheet stays')
         click(m, 'pg_sh_scrim')
@@ -1227,7 +1228,7 @@ def hold_tests(ctx):
     expect(sheet_shown(m) and sheet_rows_of(m) == ['dlresume', 'dlcancel'], f'held on an In Progress row: its sheet ({sheet_rows_of(m)})')
     click(m, 'pg_sh_scrim')
     hold(m, *at(1))
-    expect(sheet_shown(m) and sheet_rows_of(m) == ['play', 'save', 'mark', 'goshow', 'rm'] and sheet_glass(m) == 'pc_sheet5' and label(m, 'save') == 'Save Episode',
+    expect(sheet_shown(m) and sheet_rows_of(m) == ['play', 'save', 'mark', 'goshow', 'rm'] and sheet_glass(m) == surface_asset('pc_sheet5') and label(m, 'save') == 'Save Episode',
            f'held on a Downloaded row: Play, Save Episode, Mark as Played, Go to Show, Remove Download ({sheet_rows_of(m)})')
     m.calls.clear(); release(m, *at(1))
     expect(sheet_shown(m) and not navs(m) and DLP.title(m) == 'Downloaded', 'the release afterwards opens no episode page and plays nothing')
@@ -1344,8 +1345,8 @@ def tile_hold_tests(ctx):
     fg = lambda mm: mm.nested(*mm.bound[(mm.window, O['EVT_WINDOW_TO_FG'])], 0)
     # --- the rows of each show's sheet, from a tile
     m = fresh()
-    for name, rows, glass in (('Alpha Show', ['playlatest', 'refresh', 'markall', 'pin', 'unsub'], 'pc_sheet5'), ('bravo', ['playlatest', 'markall', 'pin'], 'pc_sheet3'),
-                              ('Sub One', ['refresh', 'markall', 'pin', 'unsub'], 'pc_sheet4'), ('Sub Two', ['refresh', 'pin', 'unsub'], 'pc_sheet3')):
+    for name, rows, glass in (('Alpha Show', ['playlatest', 'refresh', 'markall', 'pin', 'unsub'], surface_asset('pc_sheet5')), ('bravo', ['playlatest', 'markall', 'pin'], surface_asset('pc_sheet3')),
+                              ('Sub One', ['refresh', 'markall', 'pin', 'unsub'], surface_asset('pc_sheet4')), ('Sub Two', ['refresh', 'pin', 'unsub'], surface_asset('pc_sheet3'))):
         x_, y_, off_ = show_at(m, name)
         t = hold_down(m, x_, y_, off_)
         expect(len(t) == 1 and t[0][2] == LONG and not sheet_shown(m), f'a press on {name}\'s tile arms one {LONG} ms timer')

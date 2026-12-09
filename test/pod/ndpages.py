@@ -223,6 +223,8 @@ def ktype(m, s):
         if c == ' ':
             kclick(m, 'kb_space'); continue
         ks = kkeys(m)
+        if c not in ks and c.isalpha() and c.swapcase() in ks:
+            kclick(m, 'kb_shift' if c.isupper() else 'kb_shifton'); ks = kkeys(m)
         if c not in ks:
             kclick(m, 'kb_mode'); ks = kkeys(m)
         assert c in ks, f'no key for {c!r}'
@@ -1151,12 +1153,13 @@ def item_ok(m, i):
     return m.props.get((m.widgets[f'vs_item{i}'], 'sensitive'), 1), m.props.get((m.widgets[f'vs_label{i}'], 'style:normal:text_color'))
 
 
+@both_surfaces
 def root_more(ctx):
     """The navbar's "...": the card with Sync Now (asks first like the Server page's, then syncs; inactive while one runs; the Wi-Fi toast when there is none) and Server Settings (the Server page)."""
     expect = ctx.expect
     card_on = lambda m: lit(m, 'vs_card') and lit(m, 'vs_scrim')
     m = root_opened(fresh=True)
-    expect(m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass2' and lit(m, 'vs_item6') and lit(m, 'vs_item7') and not card_on(m), 'a server saved: the two-row card, closed')
+    expect(m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass2') and lit(m, 'vs_item6') and lit(m, 'vs_item7') and not card_on(m), 'a server saved: the two-row card, closed')
     fn_, ctx_ = m.bound[(m.widgets['btn_more'], EVT_CLICK)]
     m.calls = []
     m.call(fn_, a0=ctx_, a1=0, count=20000000)
@@ -1192,7 +1195,7 @@ def root_more(ctx):
     expect([c[0] for c in m.calls if c[0] in OPENERS] == ['nd_server_open'] and not card_on(m), 'Server Settings opens the Server page and closes the card')
     # no server: Server Settings alone
     m = root_opened(conf=False)
-    expect(m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass1' and not lit(m, 'vs_item6') and lit(m, 'vs_item7'), 'no server saved: the card holds Server Settings alone')
+    expect(m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass1') and not lit(m, 'vs_item6') and lit(m, 'vs_item7'), 'no server saved: the card holds Server Settings alone')
     m.call(m.bound[(m.widgets['btn_more'], EVT_CLICK)][0], a0=0, a1=0, count=20000000)
     root_click_item(m, 7)
     expect([c[0] for c in m.calls if c[0] in OPENERS] == ['nd_signin_open'], 'and, with no server saved, it opens the Sign In page straight away (no Server page with Sync Now before the sign-in)')
@@ -1202,7 +1205,7 @@ def root_more(ctx):
     m.call(PSYMS['sba_conf_password_set'], a0=m.cstr('pw'), count=20000000)
     fn_, ctx_ = m.bound[(m.window, EVT_FG)]
     m.call(fn_, a0=ctx_, a1=0, count=20000000)
-    expect(m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass2' and lit(m, 'vs_item6'), 'a server saved: the two-row card is back')
+    expect(m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass2') and lit(m, 'vs_item6'), 'a server saved: the two-row card is back')
 
 
 def root_click_item(m, i):

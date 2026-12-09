@@ -36,13 +36,14 @@ def bump(m):
 def hint(m): return PCP.hint(m, PCP.hdr(m))   # (the hint is under the header, below a 400 px view at the top)
 
 
+@both_surfaces
 def sheet_tests(ctx):
     """The row after Episode Order with its grey value; a tap cycles All, Unplayed, Downloaded and back; the sheet stays; nothing is written."""
     expect = ctx.expect
     m = PSH.shown()
     rows, h, glass, _ = PSH.show_sheet(m)
     expect(rows[:3] == ['speed', 'order', 'filter'] and PSH.text_of(m, 'pg_sh_filter_tx') == 'Filter' and PSH.text_of(m, 'pg_sh_filter_vl') == 'All', f'Filter follows Episode Order and says All ({rows})')
-    expect(h == 400 and glass == 'pc_sheet8' and ('widget_move', m.widgets['pg_sh_card'], 0, 50) in m.calls, f'the sheet is eight rows (Pin Show too), 400 px, on the 450 px window ({h}, {glass})')
+    expect(h == 400 and glass == surface_asset('pc_sheet8') and ('widget_move', m.widgets['pg_sh_card'], 0, 50) in m.calls, f'the sheet is eight rows (Pin Show too), 400 px, on the 450 px window ({h}, {glass})')
     expect(('widget_resize', m.widgets['pg_sh_filter_vl'], PSH.font().width('All', 18), 50) in m.calls, 'its value label is as wide as the text, as Episode Order\'s')
     files = set(m.fs)
     seq = []

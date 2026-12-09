@@ -565,6 +565,7 @@ def stale_tests(ctx):
     m.call(PSYMS['fo_on_destroy'], count=4000000)
 
 
+@both_surfaces
 def order_tests(ctx):
     """8. The \"...\" card: Select, then Name, Date Modified and Type. Folders stay first in every order; the ticked row reverses; the order is saved in folders-sort; play, row taps and Select follow the order shown."""
     expect = ctx.expect
@@ -607,7 +608,7 @@ def order_tests(ctx):
     click(m, 'btn_more')
     expect(vis(m, 'vs_scrim') == (1, 1) and vis(m, 'vs_card') == (1, 1) and [vis(m, f'vs_item{i}') for i in (6, 7, 8, 0, 1, 2)] == [(1, 1)] * 6 and [vis(m, f'vs_item{i}') for i in (3, 4, 5)] == [(0, 0)] * 3,
            'the \"...\" opens the card: Search, Select, Pin Folder, Name, Date Modified, Type; the fourth sort row, Grid and List are hidden')
-    expect(ticked(m) == [0] and sub(m, 0) == ['A–Z'] and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass6' for st in ('normal', 'pressed', 'over')) and vis(m, 'vs_hair')[0] == 1,
+    expect(ticked(m) == [0] and sub(m, 0) == ['A–Z'] and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == surface_asset('vs_glass6') for st in ('normal', 'pressed', 'over')) and vis(m, 'vs_hair')[0] == 1,
            'Name is ticked with A–Z under it; six rows in vs_glass6 with the one hairline under Pin Folder')
     # each row, then the ticked row again
     for k, (first, second) in enumerate((('A–Z', 'Z–A'), ('Newest First', 'Oldest First'), ('A–Z', 'Z–A'))):
@@ -678,7 +679,7 @@ def order_tests(ctx):
         names = shown(m)
         click(m, 'btn_more')
         expect(vis(m, 'vs_item1') == (0, 0) and [vis(m, f'vs_item{i}')[0] for i in (6, 7, 8, 0, 2)] == [1, 1, 1, 1, 1] and names[:3] == ['Dir', 'f0000.mp3', 'f0001.mp3'] and m.statx_paths == []
-               and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass5',
+               and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass5'),
                f'{big} entries: no Date Modified row (five rows with Search and Pin Folder, vs_glass5), shown by Name, nothing stat-ed ({names[:3]})')
     finally:
         TREE['/mnt/mmc'].pop(0); del TREE['/mnt/mmc/Big']
@@ -1008,6 +1009,7 @@ def hold(m, r, top=TOP):
     return t
 
 
+@both_surfaces
 def sheet_tests(ctx):
     """9. The long press sheets (docs/modules/folders.md "Long press"): an audio file opens the track sheet, a folder the six rows Play, Shuffle | Pin Folder, Add to Playlist | Play Next, Play After on its direct audio
     files; Play Next / Play After are left out while upnext_add would refuse; no hold in select mode, at the root, on a playlist file or below the last row; a drag, an abort or a release ends it."""
@@ -1030,7 +1032,7 @@ def sheet_tests(ctx):
     m.call(PSYMS['rm_on_hold'], count=900000000)
     expect(shown(m) and all(seen(m, 'rm_item0', 'rm_item1', 'rm_item2', 'rm_item3', 'rm_item4', 'rm_item5')) and vis(m, 'rm_item6') == (0, 0)
            and words(m, 6)[:2] == ['Play Next', 'Play After'] and words(m, 6)[5] == 'Pin Song', f'held on a file: the track sheet ({words(m, 6)})')
-    expect(m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet6', 'the six rows are on the six-row glass')
+    expect(m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet6'), 'the six rows are on the six-row glass')
     m.calls.clear()
     touch(m, 'up', 100, SCREEN_Y0 + TOP + 2 * ROW + 20, 'fo_on_up', 1600)
     expect(shown(m) and not any(c[0] in ('loadSongList', 'navigator_to_with_context', 'folder_enter') for c in m.calls), 'the release afterwards plays nothing and enters nothing; the sheet stays')
@@ -1051,7 +1053,7 @@ def sheet_tests(ctx):
     m = music()
     hold(m, 0)
     expect(shown(m) and words(m, 6) == ['Play', 'Shuffle', 'Pin Folder', 'Add to Playlist', 'Play Next', 'Play After'] and all(seen(m, *[f'rm_item{i}' for i in range(6)]))
-           and vis(m, 'rm_hair0')[0] == 1 and vis(m, 'rm_hair1')[0] == 1 and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet6', f'held on a folder: six rows in three groups ({words(m, 6)})')
+           and vis(m, 'rm_hair0')[0] == 1 and vis(m, 'rm_hair1')[0] == 1 and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet6'), f'held on a folder: six rows in three groups ({words(m, 6)})')
     m.calls.clear()
     m.click('rm_item4', count=900000000)
     expect(('toolsLoadDirectory', '/mnt/mmc/Music/Kind of Blue') in m.calls and len(m.up_calls) == 1 and [name_of(m, r) for r in m.up_calls[0][0]] == ['a.flac'] and m.up_calls[0][1] == 0
@@ -1081,12 +1083,12 @@ def sheet_tests(ctx):
         m = music(); prep(m)
         hold(m, 2)
         expect(shown(m) == True and (vis(m, 'rm_item0') == (0, 0) and vis(m, 'rm_item1') == (0, 0)) == want_hidden and
-               (words(m, 6)[2:5] == ['Add to Playlist', 'Favorite', 'Get Info']) and (m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == ('pc_sheet4' if want_hidden else 'pc_sheet6')),
+               (words(m, 6)[2:5] == ['Add to Playlist', 'Favorite', 'Get Info']) and (m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == (surface_asset('pc_sheet4') if want_hidden else surface_asset('pc_sheet6'))),
                f'{label}: a file\'s sheet {"has no Play Next / Play After and no break before them" if want_hidden else "keeps them"}')
         m.click('rm_scrim', count=900000000)
         hold(m, 0)
         expect(shown(m) and (vis(m, 'rm_item4') == (0, 0) and vis(m, 'rm_item5') == (0, 0) and words(m, 4) == ['Play', 'Shuffle', 'Pin Folder', 'Add to Playlist']) == want_hidden
-               and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == ('pc_sheet4' if want_hidden else 'pc_sheet6') and (vis(m, 'rm_hair1')[0] == 0) == want_hidden,
+               and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == (surface_asset('pc_sheet4') if want_hidden else surface_asset('pc_sheet6')) and (vis(m, 'rm_hair1')[0] == 0) == want_hidden,
                f'{label}: a folder\'s sheet {"is Play, Shuffle | Pin Folder, Add to Playlist" if want_hidden else "has the six rows"}')
         return m
     play = lambda m: m.play([m.record(path=f'/mnt/mmc/q/{i}.flac', name=f'{i}.flac') for i in range(4)], 1)
@@ -1137,6 +1139,7 @@ def sheet_tests(ctx):
     expect(any(c[0] == 'bitmap_destroy' for c in m.calls), 'the window\'s destroy frees the sheet (its "..." bitmap)')
 
 
+@both_surfaces
 def pin_tests(ctx):
     """10. Home pins of folders (docs/modules/pins.md "Folder pins", docs/modules/folders.md "Home pins"): folders_open_pin walks the stock state from the root (folder_enter per component) and Back there leaves to Home;
     folders_play_pin plays the folder's direct files as the pills do; folders_pin_files lists them without moving the page; the folder row sheet and the "..." card have Pin Folder / Unpin Folder."""
@@ -1285,7 +1288,7 @@ def pin_tests(ctx):
     tr = lambda m, k: [utf8(c[2]) for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'vs_label{k}']][-1:]
     m.calls.clear(); click(m, 'btn_more')
     expect([vis(m, f'vs_item{i}') for i in (7, 8)] == [(1, 1)] * 2 and tr(m, 8) == ['Pin Folder'] and m.props.get((m.widgets['vs_glyph8'], 'image')) == 'pod_ic_vspin'
-           and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass6' and vis(m, 'vs_hair')[0] == 1, f'the card offers Select, Pin Folder, the three orders ({tr(m, 8)})')
+           and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass6') and vis(m, 'vs_hair')[0] == 1, f'the card offers Select, Pin Folder, the three orders ({tr(m, 8)})')
     m.calls.clear(); click(m, 'vs_item8')
     expect(pinned(m) == [MUSIC] and vis(m, 'vs_card') != (1, 1) and 'toast' not in m.names(), 'Pin Folder pins the folder the level lists (the parent of its records), silent; the card closes')
     m.calls.clear(); click(m, 'btn_more')

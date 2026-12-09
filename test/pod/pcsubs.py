@@ -66,18 +66,19 @@ def marks(m, off=0):
 def row_tap(m, i, **kw): PCP.tap(m, 150, TOP + i * ROW + 10, **kw)
 
 
+@both_surfaces
 def entry_tests(ctx):
     """The Shows level: the Subscriptions row (a Library row) opens the page; the "..." holds Import from Card only, so it shows only beside an import source."""
     expect = ctx.expect
     m = page()
     PCP.click(m, 'btn_more')
     expect(flags(m, 'btn_more') == (1, 1) and flags(m, 'btn_globe') == (1, 1) and m.props[(m.widgets['btn_backtoplayer'], 'style:normal:icon')] == 'ah_nav_play' and sheet_rows(m) == ['refresh']
-           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', 'with subscriptions and nothing to import the "..." opens a sheet of Refresh All alone ([Globe | ... | Now Playing])')
+           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet1'), 'with subscriptions and nothing to import the "..." opens a sheet of Refresh All alone ([Globe | ... | Now Playing])')
     expect('subs' not in PCP.SHEET_ROWS, 'the sheet has no Subscriptions row any more')
     # a card with an OPML file in its root: Import from Card in the "..."
     m = page(lambda mm: mm.put('/mnt/mmc/podcasts.opml', b'<opml><body><outline xmlUrl="https://n.example/rss" text="N"/></body></opml>'))
     PCP.click(m, 'btn_more')
-    expect(flags(m, 'btn_more') == (1, 1) and sorted(sheet_rows(m)) == ['import', 'refresh'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2', f'an *.opml in the card\'s root adds Import from Card under Refresh All ({sheet_rows(m)})')
+    expect(flags(m, 'btn_more') == (1, 1) and sorted(sheet_rows(m)) == ['import', 'refresh'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet2'), f'an *.opml in the card\'s root adds Import from Card under Refresh All ({sheet_rows(m)})')
     PCP.click(m, 'pg_sh_scrim')
     # the level
     m = page()
@@ -140,13 +141,14 @@ def tap_tests(ctx):
     expect(title(m) == 'Podcasts', 'a Show page opened from the Shows level still goes back to the Shows level')
 
 
+@both_surfaces
 def sheet_tests(ctx):
     """The Subscriptions sheet: Select Shows and Export OPML in the two-row glass; with nothing to select the "..." is gone."""
     expect = ctx.expect
     m = page()
     to_subs(m)
     PCP.click(m, 'btn_more')
-    expect(sheet_rows(m) == ['select', 'export'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2' and flags(m, 'pg_sh_scrim') == (1, 1),
+    expect(sheet_rows(m) == ['select', 'export'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet2') and flags(m, 'pg_sh_scrim') == (1, 1),
            f'Select Shows and Export OPML on the two-row glass ({sheet_rows(m)})')
     expect(PCS.fixed(m.wtext.get(m.widgets['pg_sh_select_tx'], '')) == 'Select Shows', 'the Select row says Select Shows here')
     ys = {r: [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'pg_sh_{r}']][-1][3] for r in ('select', 'export')}

@@ -1079,7 +1079,7 @@ def refresh_and_fallback_tests(ctx):
     regen_state = lambda sm: tuple(sm.props.get((sm.widgets[n], k)) for n, k in ((f'pod_row{regen_i}', 'visible'), (f'pod_row{regen_i}', 'sensitive'), ('pod_note3', 'visible'), ('pod_note3', 'sensitive')))
     sm = settings_machine()
     sm.click(f'pod_row{regen_i}')
-    expect(toasts(sm) == ['New mix when Home opens'], 'a tap on Regenerate Daily Mix (accepted) shows the toast')
+    expect(toasts(sm) == [] and bytes(sm.u.mem_read(PSYMS['dm_regen_req'], 1)) == b'\x01', 'Regenerate queues a mix without a modal toast, as the settings note already explains')
     sm = settings_machine(daily=b'0\n')
     sm.click(f'pod_row{regen_i}')
     expect(toasts(sm) == [], 'a tap while the row is refused (Daily Mix off): no toast')

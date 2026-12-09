@@ -230,6 +230,38 @@ def _demo_image():
     return _IMAGES[DEMO]
 
 
+_layout_frosted = False
+
+
+def both_surfaces(test):
+    """Run behavioral layout assertions for the fresh Matte default and saved Frosted."""
+    from functools import wraps
+
+    @wraps(test)
+    def run(ctx):
+        global _layout_frosted
+        was = _layout_frosted
+        try:
+            for mode in (False, True):
+                _layout_frosted = mode
+                print("Surface:", "saved Frosted" if mode else "default Matte")
+                test(ctx)
+        finally:
+            _layout_frosted = was
+    return run
+
+
+def surface_asset(frosted):
+    """Independent expected name for the shared native sheet family, not a payload lookup."""
+    if _layout_frosted:
+        return frosted
+    if frosted.startswith("pc_sheet"):
+        return "matte_sheet" + frosted[len("pc_sheet"):]
+    if frosted.startswith("vs_glass") and frosted != "vs_glass8":
+        return "vs_matte" + frosted[len("vs_glass"):]
+    return frosted
+
+
 class Machine:
     """demo's LOAD segments and the payload, with every stock call and libc call trapped."""
 
@@ -324,6 +356,8 @@ class Machine:
         self.handlers[O['STB_GET_GLYPH']] = 'font_stb_get_glyph'
         # the Home guard's world (patch/home.c): flash/SD files, file descriptors, the window stack
         self.fs, self.fds, self.next_fd, self.fail = {}, {}, 3, set()
+        if _layout_frosted:
+            self.fs['/mnt/data/m1plus/appearance-surface'] = b'1\n'
         self.dirs = {'/mnt/data', '/mnt/data/m1plus'}
         self.timers = []            # (callback, ms) of every timer_add
         self.timer_arg = {}         # callback -> the arg of its last timer_add

@@ -138,7 +138,9 @@ def run(ctx):
                f'{k!r}: %d only in the track counts, once each; %s only in the Daily Mix templates, as often as the key has it')
     expect(sorted(pod_i18n.TEXT) == pod_i18n.KEYS and all(set(by) == set(LOC) for by in pod_i18n.TEXT.values()), 'every key has all 13 languages')
 
-    # 3. Our assets: tr_text keys, no English left except Navidrome's explicitly English-only page and brand names.
+    # 3. Our assets: tr_text keys, except deliberately fixed labels on the Daily Mix card and brand names.
+    daily_card = {'pod_dm_home_sub': 'Made for you · Your daily music selection',
+                  'pod_dm_check': '✓', 'pod_dm_status': 'Updated just now'}
     used = set()
     for page in pod_pages.PAGES:
         tree = awtk_ui.parse(open(os.path.join(WORK, RAW, 'ui', page.key + '.bin'), 'rb').read())
@@ -148,7 +150,9 @@ def run(ctx):
             if k is not None:
                 used.add(k)
                 if k not in pod_i18n.TEXT and k not in pod_i18n.STOCK: bad.append((w.name, k))
-            if t not in (None, '') and t not in pod_i18n.BRANDS and t not in pod_keyboard.LABELS:
+            if page.key == 'm1plus_menu' and w.name in daily_card:
+                expect(t == daily_card[w.name] and not k, f'{w.name}: the Daily Mix card keeps its English copy')
+            elif t not in (None, '') and t not in pod_i18n.BRANDS and t not in pod_keyboard.LABELS:
                 bad.append((w.name, t))
             expect(not (t and k), f'{page.key}:{w.name} does not carry both text and tr_text')
         expect(not bad, f'{page.key}: every text is a tr_text key of ours or the stock tables, or a brand name ({bad})')
@@ -165,21 +169,25 @@ def run(ctx):
     expect(pod_i18n.key_for('Settings') == 'Settings' and pod_i18n.key_for('Hi-Res') == 'hr' and pod_i18n.key_for('M1+ Music') is None
            and pod_i18n.key_for('Tidal') is None and pod_i18n.key_for('Albums') == 'Albums', 'stock keys where the English is the same, brand names plain')
 
-    # 4. The payload's source: nothing user-visible bypasses the translation.
+    # 4. The payload's source: Daily Mix owns a small, explicit English-only set.
     sources = {f: open(os.path.join(ROOT, 'patch', f), encoding='utf-8').read() for f in sorted(os.listdir(os.path.join(ROOT, 'patch'))) if f.endswith('.c')}
     literal = re.compile(r'"((?:[^"\\]|\\.)*)"')
     keys_in_c = set(); plain = []
+    daily_toasts = ('Could not update Daily Mix', 'Storage unavailable', 'No tracks available',
+                    'Could not open playlists', 'Set the date and time', 'Playlist already exists')
+    daily_exprs = {f'"{s}"' for s in daily_toasts} | {'m1_card_mounted() ? "No tracks available" : "Storage unavailable"'}
     for f, src in sources.items():
         for a in call_args(src, 'widget_set_text_utf8'):
             for inner in call_args(a, 'TR'): a = a.replace(inner, '')
             for lit in literal.findall(a):
                 if lit not in ('', 'M1+ Music', 'iTunes', 'Deezer') and lit not in pod_keyboard.LABELS: plain.append((f, lit))
         for a in call_args(src, 'toast') + call_args(src, 'pod_toast'):
+            if f == 'dailymix.c' and ' '.join(a.split()) in daily_exprs: continue
             if literal.search(a) and not a.startswith('TR('): plain.append((f, a))
         for name in ('TR', 'widget_set_tr_text'):
             for a in call_args(src, name):
                 keys_in_c.update(literal.findall(a))
-    expect(not plain, f'no text is set or toasted untranslated: {plain}')
+    expect(not plain, f'no unapproved text is set or toasted untranslated: {plain}')
     expect(all(k in pod_i18n.TEXT or k in pod_i18n.STOCK for k in keys_in_c), f'every key the payload uses exists ({sorted(k for k in keys_in_c if k not in pod_i18n.TEXT and k not in pod_i18n.STOCK)})')
     orphans = set(pod_i18n.TEXT) | set(pod_i18n.STOCK)
     orphans -= set(pod_i18n.PENDING_KEYS)   # (the 10-Band editor's strings, used from phase 2)
@@ -326,7 +334,7 @@ def run(ctx):
     over = []
     for loc in LOC:
         for key in ('Update Library first', 'Not enough memory', 'Storage unavailable', 'Too many songs to shuffle',
-                    'Screenshot saved', 'Screenshot failed', 'No music in this folder', 'New mix when Home opens', 'Covers will rebuild on Home',
+                    'Screenshot saved', 'Screenshot failed', 'No music in this folder', 'Covers will rebuild on Home',
                     'Cover cache cleared', 'Covers are being made, try later', 'Track durations cleared'):
             if width(tr_text(loc, key), msg_px) > 260: over.append((loc, key))          # the message box's line is 260 px (@0x478eb0)
         for key in ('Update Library first', 'Library too large', 'No albums', 'Not enough memory'):

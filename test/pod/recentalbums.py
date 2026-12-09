@@ -71,6 +71,8 @@ def card_state(m):
     return out
 SONGS_CARD = ('vs_glass3', [0, 0, 0, 0, 1, 1, 0, 1], 0, 1, 1)    # Recently Added on the songs: Select, the hairline, Albums, Songs (ticked)
 ALBUMS_CARD = ('vs_glass2', [0, 0, 0, 0, 1, 1, 0, 0], 1, 0, 0)   # on the albums: no Select, no hairline, Albums ticked
+def expected_card(state): return (surface_asset(state[0]), *state[1:])
+
 def moves(m, name): return [c[2] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[name]]
 
 
@@ -89,6 +91,7 @@ def asset_tests(ctx):
            'recently-added-view is a Settings Files row (after the Albums and Playlists views)')
 
 
+@both_surfaces
 def songs_view_tests(ctx):
     """2. The songs view (the default): the page as before with the capsule "..." | Now Playing; the card has Search Songs, Select and the Albums / Songs group; the other lists have no view rows."""
     expect = ctx.expect
@@ -98,7 +101,7 @@ def songs_view_tests(ctx):
     expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [ALBUMS, RECENT] and 'rv_enter' not in m.names(), 'the page opens on the songs: the library\'s albums, then class 0xf009 (no full query)')
     expect(vis(m, 'btn_more') == (1, 1) and ('widget_resize', m.widgets['label_title'], O['NAV_CF_X'] - 58, 22) in calls and vis(m, 'btn_search') == (1, 1),
            'the navbar is Search 168 | "..." 214 | Now Playing 260; the small title runs from 58 to 168')
-    expect(card_state(m) == SONGS_CARD, f'the card: Select, a hairline, Albums and Songs (Songs ticked on the songs): {card_state(m)}')
+    expect(card_state(m) == expected_card(SONGS_CARD), f'the card: Select, a hairline, Albums and Songs (Songs ticked on the songs): {card_state(m)}')
     titles = [t for t, _, _ in NEWEST]
     blits, texts, styles, fills = SG.settle(m)
     expect(shown_titles(texts, titles)[:3] == ['n2', 'n1', 'n0'] and vis(m, 'btn_play') == (1, 1), f'the rows are the 0xf009 list in its order ({shown_titles(texts, titles)[:3]})')
@@ -111,15 +114,16 @@ def songs_view_tests(ctx):
         m = recent_machine(); m.class_lists[O[cls]] = list(m.songs[:3])
         m.call(PSYMS['songs_open_list'], a0=O[home], count=900000000)
         st = card_state(m)
-        expect(st[0] == 'vs_glass1' and st[1] == [0, 0, 0, 0, 0, 0, 0, 1] and st[4] == 0, f'{label}: the card is Select alone, no Search row, no Albums / Songs, no hairline ({st})')
+        expect(st[0] == surface_asset('vs_glass1') and st[1] == [0, 0, 0, 0, 0, 0, 0, 1] and st[4] == 0, f'{label}: the card is Select alone, no Search row, no Albums / Songs, no hairline ({st})')
         m.calls.clear(); SG.pick(m, 'grid')
         expect(('loadLocalClassList', ALL) not in m.calls and VIEW_FILE not in m.fs, f'{label}: a stray Albums click does nothing')
         m.call(PSYMS['sg_on_destroy'], count=4000000)
     m = recent_machine(); m.call(PSYMS['songs_open'], count=900000000)
     st = card_state(m)
-    expect(st[0] == 'vs_glass5' and st[1] == [1, 1, 1, 1, 0, 0, 0, 1], f'the library Songs page: no Albums / Songs rows ({st})')
+    expect(st[0] == surface_asset('vs_glass5') and st[1] == [1, 1, 1, 1, 0, 0, 0, 1], f'the library Songs page: no Albums / Songs rows ({st})')
 
 
+@both_surfaces
 def album_view_tests(ctx):
     """3. The album view: the full query (sort_flag 3, put back), the grouping, the grid, the navbar, the saved choice; 4. back to the songs; 5. a tap opens the album page."""
     expect = ctx.expect
@@ -134,7 +138,7 @@ def album_view_tests(ctx):
            'one stock query, the full library list')
     expect(m.fs.get(VIEW_FILE) == b'1\n' and VIEW_TMP not in m.fs and ('fsync', VIEW_TMP) in calls and ('fsync', '/mnt/data/m1plus') in calls and ('rename', VIEW_TMP, VIEW_FILE) in calls,
            'the choice is saved atomically ("1"): temporary file, fsync, rename, directory fsync')
-    expect(card_state(m) == ALBUMS_CARD, f'the card in the albums view: Albums (ticked), Songs, no Select row, the glass of two rows ({card_state(m)})')
+    expect(card_state(m) == expected_card(ALBUMS_CARD), f'the card in the albums view: Albums (ticked), Songs, no Select row, the glass of two rows ({card_state(m)})')
     expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'hd_play') == (0, 0) and vis(m, 'hd_shuffle') == (0, 0) and vis(m, 'sg_glyph')[0] == 0
            and vis(m, 'btn_more') == (1, 1) and vis(m, 'btn_backtoplayer') == (1, 1),
            'the capsule stays "..." | Now Playing: no Play / Shuffle pills, no playlist-header disc and pill (hidden and insensitive)')
@@ -158,7 +162,7 @@ def album_view_tests(ctx):
     m.flags.clear(); m.calls.clear()
     calls = to_songs(m)
     expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [RECENT] and m.flags == [(RECENT, 2)], 'back on the songs: class 0xf009 is read again, nothing else')
-    expect(m.fs.get(VIEW_FILE) == b'0\n' and card_state(m) == SONGS_CARD and vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1)
+    expect(m.fs.get(VIEW_FILE) == b'0\n' and card_state(m) == expected_card(SONGS_CARD) and vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1)
            and m.props.get((m.widgets['sg_foot'], 'visible')) == 1, '"0" saved, List ticked, the Select row and the pills back')
     blits, texts, styles, fills = SG.settle(m)
     expect(shown_titles(texts, [t for t, _, _ in NEWEST])[:3] == ['n2', 'n1', 'n0'] and not [t for t, r in texts if t in EXPECT], f'the songs view shows its own 0xf009 list, not the album view\'s ({shown_titles(texts, ["n0", "n1", "n2"])})')
@@ -203,6 +207,7 @@ def album_view_tests(ctx):
     m.call(PSYMS['sg_on_destroy'], count=4000000)
 
 
+@both_surfaces
 def long_press_tests(ctx):
     """6. The long press: an album of the grid held RM_LONG_MS opens the Albums page's six-row sheet (Play, Shuffle | Pin Album / Unpin Album, Add to Playlist | Play Next, Play After) on the track sheet's widgets,
     and the release opens no album; Pin Album / Unpin Album write the pins file; Play starts the album; the songs view's "..." gets the track sheet's words back."""
@@ -222,7 +227,7 @@ def long_press_tests(ctx):
     expect(len(armed) == 1 and armed[0][2] == O['RM_LONG_MS'] and vis(m, 'rm_card') != (1, 1), f'a press on an album arms the {O["RM_LONG_MS"]} ms hold timer, nothing open yet')
     hold(m)
     expect(vis(m, 'rm_card') == (1, 1) and labels(m) == ['Play', 'Shuffle', 'Pin Album', 'Add to Playlist', 'Play Next', 'Play After'] and m.props.get((m.widgets['rm_icon2'], 'image')) == 'rm_ic_pin'
-           and vis(m, 'rm_item6')[0] == 0 and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet6',
+           and vis(m, 'rm_item6')[0] == 0 and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet6'),
            f'held: the six-row album sheet on the six-row glass, the seventh row hidden ({labels(m)})')
     m.calls.clear()
     SG.touch(m, 'up', x, SG.SCREEN_Y0 + y, 'sg_on_up', 1600)
@@ -257,6 +262,7 @@ def long_press_tests(ctx):
            f'after the album sheet, a song row\'s "..." has the track sheet\'s words and glyphs ({labels(m)})')
 
 
+@both_surfaces
 def data_tests(ctx):
     """6. The data: the cap of 60 albums, the library row of a compilation's tracks, untagged songs, an empty library, the memory failure."""
     expect = ctx.expect
@@ -292,9 +298,10 @@ def data_tests(ctx):
     m.calls.clear()
     calls = to_albums(m)
     m.calloc_fail_size = 0
-    expect(VIEW_FILE not in m.fs and card_state(m) == SONGS_CARD and ('loadLocalClassList', ALL) not in calls and vis(m, 'btn_play') == (1, 1), 'no memory for the album list: the page stays on the songs, nothing is queried or saved')
+    expect(VIEW_FILE not in m.fs and card_state(m) == expected_card(SONGS_CARD) and ('loadLocalClassList', ALL) not in calls and vis(m, 'btn_play') == (1, 1), 'no memory for the album list: the page stays on the songs, nothing is queried or saved')
 
 
+@both_surfaces
 def state_tests(ctx):
     """7. The remembered choice at open, the select mode round trip, the foreground handlers."""
     expect = ctx.expect
@@ -302,7 +309,7 @@ def state_tests(ctx):
         m = recent_machine(view=data)
         calls = open_recent(m)
         queries = [c[1] for c in calls if c[0] == 'loadLocalClassList']
-        expect(queries == ([ALBUMS, RECENT, ALL] if albums else [ALBUMS, RECENT]) and card_state(m) == (ALBUMS_CARD if albums else SONGS_CARD),
+        expect(queries == ([ALBUMS, RECENT, ALL] if albums else [ALBUMS, RECENT]) and card_state(m) == expected_card(ALBUMS_CARD if albums else SONGS_CARD),
                f'recently-added-view {data!r}: opens on the {"albums" if albums else "songs"} ({queries})')
         blits, texts, styles, fills = SG.settle(m)
         expect(bool([t for t, r in texts if t in EXPECT]) == albums and (vis(m, 'vs_item7')[0] == 0) == albums, f'recently-added-view {data!r}: and shows them')
@@ -315,7 +322,7 @@ def state_tests(ctx):
     m.calls.clear(); SG.click(m, 'vs_item4')
     expect(('loadLocalClassList', ALL) not in m.calls, 'the Albums row does nothing in select mode')
     SG.click(m, 'btn_return')
-    expect(vis(m, 'btn_more') == (1, 1) and card_state(m) == SONGS_CARD, 'leaving select mode shows the capsule again')
+    expect(vis(m, 'btn_more') == (1, 1) and card_state(m) == expected_card(SONGS_CARD), 'leaving select mode shows the capsule again')
     # a stock list replaced under the songs view (another page's query) is still read again; toggling in between does not confuse it
     to_albums(m); to_songs(m)
     m.setword(SHOWLIST, m.new_deque([m.songs[5]]))

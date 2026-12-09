@@ -85,7 +85,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 
 - **Home Screen.** The Recent Albums and Daily Mix switches (note "Shown on Home below the menu"), then
   Main Menu and Extras links, then **Regenerate Daily Mix** in a card of its own. It requests a new seed
-  (toast "New mix when Home opens"; Home rebuilds when next foregrounded). The row and its note are hidden
+  (Home rebuilds when next foregrounded, as the note says; no toast). The row and its note are hidden
   (`regen_show`) while no mix can be made: Daily Mix off, or a library under `MIX_MIN_LIB`. Shelf and mix
   visibility are reread when returning to Home.
 - **Battery.** First row **Battery Percentage** (switch, off by default, `battpct_toggle`), note "The exact

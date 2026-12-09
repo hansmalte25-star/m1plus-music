@@ -851,6 +851,7 @@ def switch_tests(ctx):
                 touch(m, 'up', 306, SCREEN_Y0 + 100, 'sg_on_rail', 1100)
 
 
+@both_surfaces
 def order_search_and_stale_tests(ctx):
     """9. The plain list of any other order, strays in the Title order; 10. the Initial byte; 11. the sort card; 12. Search; 13. the stock list replaced under the page."""
     expect = ctx.expect
@@ -927,7 +928,7 @@ def order_search_and_stale_tests(ctx):
     click(m, 'btn_more')
     expect(vis(m, 'vs_scrim') == (1, 1) and vis(m, 'vs_card') == (1, 1), 'the "..." button opens the card and its scrim')
     expect(ticks(m) == [1, 0, 0, 0] and sub(m, 0) == ['A–Z'], 'Title (sort_flag 0) is ticked with A–Z under it')
-    expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass5' for st in ('normal', 'pressed', 'over')) and [vis(m, f'vs_item{i}') for i in (4, 5, 6)] == [(0, 0)] * 3 and vis(m, 'vs_hair')[0] == 1
+    expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == surface_asset('vs_glass5') for st in ('normal', 'pressed', 'over')) and [vis(m, f'vs_item{i}') for i in (4, 5, 6)] == [(0, 0)] * 3 and vis(m, 'vs_hair')[0] == 1
            and all(vis(m, f'vs_item{i}') == (1, 1) for i in (0, 1, 2, 3, 7)) and m.props.get((m.widgets['vs_item0'], 'style:normal:border_width')) == 0
            and ('widget_move', m.widgets['vs_hair'], 0, 50) in m.calls and ('widget_move', m.widgets['vs_item7'], 0, 0) in m.calls and ('widget_move', m.widgets['vs_item0'], 0, 50) in m.calls,
            'the library\'s card: Select, the hairline, the four sorts, five rows in the glass of that height (vs_glass5): no Search row (it is the navbar button), no view rows, no second hairline above Title')
@@ -1341,6 +1342,7 @@ def fitted(text, room, px=8):
     return text.encode('utf-8').decode('latin-1')
 
 
+@both_surfaces
 def lists_tests(ctx):
     """17. The other lists on the same page (docs/modules/songs.md "The other lists"): the menu rows (ACT_LIST) and their fallback, the capsule without Sort, a plain
     list in the query's order, the titles cut with an ellipsis, play / Play / Shuffle / Delete with the list's class, a list read again on every return, the empty
@@ -1382,7 +1384,7 @@ def lists_tests(ctx):
             click(m, 'btn_return')
         else:
             m.click('btn_more', count=900000000)
-            expect(vis(m, 'vs_card') == (1, 1) and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass3' for st in ('normal', 'pressed', 'over'))
+            expect(vis(m, 'vs_card') == (1, 1) and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == surface_asset('vs_glass3') for st in ('normal', 'pressed', 'over'))
                    and [vis(m, f'vs_item{i}') for i in range(8)] == [(0, 0)] * 4 + [(1, 1)] * 2 + [(0, 0), (1, 1)] and vis(m, 'vs_hair')[0] == 1,
                    f'{label}: the card is Select and Recently Added\'s Albums / Songs, no Search row, in the glass of its height, the hairline between the groups')
             m.click('vs_scrim', count=900000000)
@@ -2500,6 +2502,7 @@ def src_dlqueue_tests(ctx):
     m.call(PSYMS['sg_on_destroy'], count=4000000)
 
 
+@both_surfaces
 def clean_tests(ctx):
     """A playlist's "..." card and Clean Up Playlist (docs/modules/playlists.md "Clean Up Playlist"; patch/songs.c sg_clean, patch/songops.c so_gone_mark / so_clean): the asset's
     third action row, the card of two rows, the check against the card (only paths under /mnt/mmc/), the guards (no card, a card that is not mounted, nothing missing), the repair
@@ -2561,7 +2564,7 @@ def clean_tests(ctx):
     m.click('btn_more', count=900000000)
     card = m.widgets['vs_card']
     expect(vis(m, 'vs_card') == (1, 1) and [vis(m, f'vs_item{i}') for i in range(10)] == [(0, 0)] * 7 + [(1, 1)] * 3
-           and all(m.props.get((card, f'style:{st}:bg_image')) == 'vs_glass3' for st in ('normal', 'pressed', 'over'))
+           and all(m.props.get((card, f'style:{st}:bg_image')) == surface_asset('vs_glass3') for st in ('normal', 'pressed', 'over'))
            and ('widget_move', m.widgets['vs_item7'], 0, 0) in m.calls and ('widget_move', m.widgets['vs_item8'], 0, 50) in m.calls and ('widget_move', m.widgets['vs_item9'], 0, 100) in m.calls
            and ('widget_set_tr_text', m.widgets['vs_label7'], 'Edit') in m.calls and m.props.get((m.widgets['vs_glyph7'], 'image')) == 'pod_ic_vsrename',
            'a playlist\'s card: Edit (the Select row, the pencil), Clean Up, Pin Playlist, three rows in vs_glass3, no Rename')
@@ -2739,6 +2742,7 @@ def clean_tests(ctx):
            f'a row whose file is there plays as before, and stamps the playlist\'s Last Played ({m.fs.get("/mnt/data/m1plus/playlists-meta")})')
 
 
+@both_surfaces
 def edit_tests(ctx):
     """A stock playlist's edits (docs/modules/playlists.md "Remove from Playlist", "Rename Playlist"; patch/songs.c sg_remove_one / sg_remove_marked / sg_rename, patch/songops.c so_remove_ids /
     so_rename_pl, patch/rowmenu.c the seventh row, patch/pins.c pins_rename_playlist): the row sheet's Remove from Playlist (this row's id alone, by the menu's copy, no dialog; other lists and
@@ -2786,7 +2790,7 @@ def edit_tests(ctx):
     m = page()
     sheet(m, 1)
     expect(vis(m, 'rm_card') == (1, 1) and vis(m, 'rm_item5') == (1, 1) and vis(m, 'rm_item6') == (1, 1) and ('widget_move', m.widgets['rm_item6'], 0, 300) in m.calls and ('widget_move', m.widgets['rm_hair0'], 0, 200) in m.calls and ('widget_move', m.widgets['rm_hair1'], 0, 300) in m.calls and vis(m, 'rm_hair0')[0] == 1 and vis(m, 'rm_hair1')[0] == 1
-           and m.props.get((card(m), 'style:normal:bg_image')) == 'pc_sheet7' and ('widget_resize', card(m), 320, 350) in m.calls,
+           and m.props.get((card(m), 'style:normal:bg_image')) == surface_asset('pc_sheet7') and ('widget_resize', card(m), 320, 350) in m.calls,
            'a stock playlist\'s row: the sheet has seven rows, Remove from Playlist last after its own hairline (hairlines at 200 and 300), on the seven-row glass')
     m.calls = []
     m.click('rm_item6', count=900000000)
@@ -2813,12 +2817,12 @@ def edit_tests(ctx):
     m = page(paths={1: 'x.flac'})
     sheet(m, 1)
     expect(vis(m, 'rm_item5') == (0, 0) and vis(m, 'rm_item6') == (1, 1) and ('widget_move', m.widgets['rm_item6'], 0, 250) in m.calls and ('widget_move', m.widgets['rm_hair1'], 0, 250) in m.calls
-           and m.props.get((card(m), 'style:normal:bg_image')) == 'pc_sheet6', 'no Pin Song: Remove from Playlist is the sixth row, six rows of glass')
+           and m.props.get((card(m), 'style:normal:bg_image')) == surface_asset('pc_sheet6'), 'no Pin Song: Remove from Playlist is the sixth row, six rows of glass')
     # other lists: no such row
     m = list_machine(titles, O['CLASS_FAV']); RM.with_menu(m, 0)
     m.call(PSYMS['songs_open_list'], a0=O['HOME_FAV'], count=900000000); settle(m); m.calls = []
     sheet(m, 1)
-    expect(vis(m, 'rm_item6') == (0, 0) and vis(m, 'rm_item5') == (1, 1) and m.props.get((card(m), 'style:normal:bg_image')) == 'pc_sheet6', 'Favorites: no Remove from Playlist, six rows as before')
+    expect(vis(m, 'rm_item6') == (0, 0) and vis(m, 'rm_item5') == (1, 1) and m.props.get((card(m), 'style:normal:bg_image')) == surface_asset('pc_sheet6'), 'Favorites: no Remove from Playlist, six rows as before')
 
     # select mode (Edit): the trash asks, then the marked rows leave by id; never the stock delete, never a file
     lay = Layout(['A'] * 5, sections=False, top=O['PH_TOP'] - O['PH_EDIT_UP'])

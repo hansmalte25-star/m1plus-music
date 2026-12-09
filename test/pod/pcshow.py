@@ -654,10 +654,11 @@ def show_sheet(m):
     return sheet_state(m)
 
 
+@both_surfaces
 def sheet_tests(ctx):
     """The show's sheet: each row shown only where it applies, in the More sheet's layout; and the cell's."""
     expect = ctx.expect
-    GLASS = {n: f'pc_sheet{n}' for n in range(1, 9)}
+    GLASS = {n: surface_asset(f'pc_sheet{n}') for n in range(1, 9)}
     m = shown()
     rows, h, glass, moves = show_sheet(m)
     expect(rows == ['speed', 'order', 'filter', 'refresh', 'select', 'markall', 'pin', 'unsub'] and h == 400 and glass == GLASS[8], f'a subscribed show with files and unplayed episodes: Playback Speed, Episode Order, Filter, Refresh Feed, Select Episodes, Mark All as Played, Pin Show, Unsubscribe ({rows}, {h}, {glass})')

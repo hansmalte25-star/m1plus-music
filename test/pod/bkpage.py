@@ -477,6 +477,7 @@ def sval(m):
     except (AttributeError, UnicodeEncodeError, UnicodeDecodeError): return s
 
 
+@both_surfaces
 def speed_tests(ctx):
     """The speed is a row of the Book level's "..." sheet, on every book: its value, a tap cycles and the sheet stays, saved under the book's key and applied; the header has no pill."""
     expect = ctx.expect
@@ -489,7 +490,7 @@ def speed_tests(ctx):
     m.calls = []
     click(m, 'btn_more')
     shown = [r for r, *_ in pod_ui.BK_SHEET_ROWS if flags(f'bk_sh_{r}') == (1, 1)]
-    expect(flags('bk_sh_card') == (1, 1) and flags('bk_sh_scrim') == (1, 1) and shown == ['speed'] and m.props.get((m.widgets['bk_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1'
+    expect(flags('bk_sh_card') == (1, 1) and flags('bk_sh_scrim') == (1, 1) and shown == ['speed'] and m.props.get((m.widgets['bk_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet1')
            and sval(m) == '1×', f'a book of your own: the sheet holds Playback Speed alone, its value 1× ({shown})')
     expect(pod_ui.BK_SHEET_ROWS[0][2] == 'Playback Speed' and pod_ui.BK_SHEET_ROWS[0][3] and tuple(pod_books.SPEEDS) == ('1×', '1.25×', '1.5×', '2×'), 'the Show sheet\'s row (its string, a grey value) and the four words of the shared model')
     seen, applied = [], []
@@ -830,6 +831,7 @@ def man(n):
     return b'M1PLUS-LIBRIVOX 1\ni=alpha_x\nt=Alpha\na=A\n' + b''.join(f'Part {i}.mp3\t60\t1000\ta{i}.mp3\tP{i}\n'.encode() for i in range(1, n + 1))
 
 
+@both_surfaces
 def hold_tests(ctx):
     """The long press sheets: a book row (Library, See All, Continue Listening) and a part row; their rows by state, the acts, and what ends a pending hold."""
     expect = ctx.expect
@@ -838,7 +840,7 @@ def hold_tests(ctx):
     L = lambda m: lib(m)
     # --- the book sheet by state: Alpha in progress, Gamma finished, Zed not started
     m = opened(ring)
-    for title, rows, word, glass in (('Alpha', ['play', 'begin', 'finish'], 'Resume', 'pc_sheet3'), ('Gamma', ['play', 'unplayed'], 'Play Again', 'pc_sheet2'), ('Zed', ['play', 'finish'], 'Play', 'pc_sheet2')):
+    for title, rows, word, glass in (('Alpha', ['play', 'begin', 'finish'], 'Resume', surface_asset('pc_sheet3')), ('Gamma', ['play', 'unplayed'], 'Play Again', surface_asset('pc_sheet2')), ('Zed', ['play', 'finish'], 'Play', surface_asset('pc_sheet2'))):
         y = L(m)['row'](ORDER.index(title)) + 20
         t = press_at(m, 150, y)
         expect(len(t) == 1 and t[0][2] == LONG and not sheet_of(m)[0], f'{title}: a press arms one {LONG} ms timer; nothing is open yet')
@@ -914,7 +916,7 @@ def hold_tests(ctx):
     m = mopen(ring, wm)
     hold_at(m, 150, lib(m)['row'](0) + 20)
     shown, got, gl = sheet_of(m)
-    expect(got == ['play', 'begin', 'finish', 'resume', 'delete'] and gl == 'pc_sheet5', f'a LibriVox book with a part to come: five rows on the five-row glass ({got}, {gl})')
+    expect(got == ['play', 'begin', 'finish', 'resume', 'delete'] and gl == surface_asset('pc_sheet5'), f'a LibriVox book with a part to come: five rows on the five-row glass ({got}, {gl})')
     mv = {r: [c[3] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'bk_sh_{r}']][-1:] for r in got}
     expect([mv[r] for r in got] == [[i * O['PM_ROW_H']] for i in range(5)], f'the rows stand one under the other ({mv})')
     m.calls = []; m.confirm_yes = True
@@ -937,7 +939,7 @@ def hold_tests(ctx):
     m = opened(ring); open_book(m, 'Alpha')
     H = header(m, 'Alpha', 3)
     expect(not press_at(m, 150, H['y_btn'] + 20) and not press_at(m, 150, 20) and not press_at(m, pod_books.btn_x() + 40, H['y_btn'] + 20), 'the header and its capsule have no hold')
-    for r, rows, glass in ((0, ['play', 'unplayed'], 'pc_sheet2'), (1, ['play', 'played'], 'pc_sheet2')):
+    for r, rows, glass in ((0, ['play', 'unplayed'], surface_asset('pc_sheet2')), (1, ['play', 'played'], surface_asset('pc_sheet2'))):
         t = hold_at(m, 150, H['row'](r) + 20)
         shown, got, gl = sheet_of(m)
         expect(len(t) == 1 and shown and got == rows and gl == glass and word_of(m, 'play') == 'Play', f'part {r + 1}: the part sheet {rows} ({got})')
@@ -954,14 +956,14 @@ def hold_tests(ctx):
     m = opened(ring); open_book(m, 'Alpha'); hold_at(m, 150, H['row'](0) + 20); click(m, 'bk_sh_scrim'); m.calls = []
     click(m, 'btn_more')
     shown, got, gl = sheet_of(m)
-    expect(shown and got == ['speed'] and gl == 'pc_sheet1', f'the navbar "..." still holds Playback Speed alone ({got}, {gl})')
+    expect(shown and got == ['speed'] and gl == surface_asset('pc_sheet1'), f'the navbar "..." still holds Playback Speed alone ({got}, {gl})')
     click(m, 'bk_sh_scrim')
     # a part to come, as a tap would: Download alone; none when nothing is left of it
     m = mopen(ring, wm); open_book(m, 'Alpha')
     H4 = header(m, 'Alpha', 4)
     hold_at(m, 150, H4['row'](3) + 20)
     shown, got, gl = sheet_of(m)
-    expect(shown and got == ['download'] and gl == 'pc_sheet1', f'a part not on the card: Download alone ({got}, {gl})')
+    expect(shown and got == ['download'] and gl == surface_asset('pc_sheet1'), f'a part not on the card: Download alone ({got}, {gl})')
     m.calls = []; click(m, 'bk_sh_download')
     tapped = mopen(ring, wm); open_book(tapped, 'Alpha'); tapped.calls = []; tap(tapped, 150, H4['row'](3) + 20)
     expect([c[0] for c in m.calls if c[0] in ('toast', 'thread_create', 'timer_add')] == [c[0] for c in tapped.calls if c[0] in ('toast', 'thread_create', 'timer_add')] and not sheet_of(m)[0], 'Download does what a tap on the part does')

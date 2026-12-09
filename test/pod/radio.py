@@ -1813,6 +1813,7 @@ def logo_tests(ctx):
     expect(m2.call(PSYMS['rp_on_destroy'], count=4000000) is not None and m2.call(PSYMS['rp_on_ltick'], a0=0, count=4000000) == 0, 'after the page is gone the timer ends')
 
 
+@both_surfaces
 def favs_tests(ctx):
     """10. The station grid has no per-station sheet; Stations follows Now Playing's sheet; the root's Back; the "..." sheet (Import from Card)."""
     expect = ctx.expect
@@ -1860,7 +1861,7 @@ def favs_tests(ctx):
     calls = click(m, 'btn_more')
     shown = lambda m: card_rows(m)
     expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1) and m.props.get((m.widgets['rd_sh_card'], 'visible'), 0) != 1 and shown(m) == ['edit', 'addurl', 'import', 'grid', 'list'] and vis(m, 'vs_hair')[0] == 1 and m.props.get((m.widgets['vs_hair'], 'y')) == 3 * O['VS_ROW_H']
-           and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass5' and m.props.get((m.widgets['vs_item8'], 'y')) == 2 * O['VS_ROW_H'] and (m.props.get((m.widgets['vs_tick4'], 'visible')), m.props.get((m.widgets['vs_tick5'], 'visible'))) == (0, 1),
+           and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass5') and m.props.get((m.widgets['vs_item8'], 'y')) == 2 * O['VS_ROW_H'] and (m.props.get((m.widgets['vs_tick4'], 'visible')), m.props.get((m.widgets['vs_tick5'], 'visible'))) == (0, 1),
            f'the "..." opens the floating card: Edit, Add by URL, Import from Card, a hairline, Grid, List (five rows, the tick on the list) ({shown(m)})')
     m.calls.clear(); click(m, 'btn_return')
     expect(vis(m, 'vs_card') == (0, 0) and ('navigator_back',) not in m.calls and rows_text(m) == ['Fav One', 'Fav Two', 'Fav Three'], 'Back with the card open closes the card only')
@@ -1927,7 +1928,7 @@ def manage_tests(ctx, shown):
     m = stations('#EXTM3U\n#EXTINF:-1,Solo\nhttp://s.example/\n'); click(m, 'btn_more')
     expect(shown(m) == ['edit', 'addurl', 'import', 'grid', 'list'], f'one station: Edit, Add by URL, Import, the views ({shown(m)})')
     m = stations(None); click(m, 'btn_more')
-    expect(shown(m) == ['addurl', 'import'] and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass2', f'an empty My Stations: Add by URL and Import from Card only, no view rows ({shown(m)})')
+    expect(shown(m) == ['addurl', 'import'] and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass2'), f'an empty My Stations: Add by URL and Import from Card only, no view rows ({shown(m)})')
     # ---- Select: the mode, a mark per tap, Delete asks, then removes the marked stations
     m = stations()
     click(m, 'btn_more'); click(m, 'vs_item6')
@@ -2031,7 +2032,7 @@ def manage_tests(ctx, shown):
     m.touch('down', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1000, fn='rp_on_down')
     expect(len(holds(m)) == 1 and m.props.get((m.widgets['rd_sh_card'], 'visible'), 0) != 1, 'a press on a station arms the long press')
     m.call(PSYMS['rm_on_hold'], count=900000000)
-    expect(m.props.get((m.widgets['rd_sh_remove'], 'visible'), 0) == 1 and vis(m, 'vs_card')[0] != 1 and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', 'held: the one-row sheet, Remove from My Stations')
+    expect(m.props.get((m.widgets['rd_sh_remove'], 'visible'), 0) == 1 and vis(m, 'vs_card')[0] != 1 and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet1'), 'held: the one-row sheet, Remove from My Stations')
     m.calls.clear(); m.touch('up', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1700, fn='rp_on_up')
     expect(not [c for c in m.calls if c[0] == 'navigator_to_with_context'] and vis(m, 'rd_sh_card')[0] == 1, 'the release plays nothing and leaves the sheet open')
     m.calls.clear(); click(m, 'rd_sh_remove')
@@ -2055,7 +2056,7 @@ def recent_tests(ctx):
            and (x(m, 'btn_more'), x(m, 'btn_backtoplayer')) == (214, 260) and icon_of(m, 'btn_backtoplayer') == 'ah_nav_play',
            'Recently Played: the capsule [... | Now Playing] as My Stations has it (the "..." 214, Now Playing 260), no toggle, no Search')
     click(m, 'btn_more')
-    expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1) and card_rows(m) == ['grid', 'list', 'clear'] and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass3'
+    expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1) and card_rows(m) == ['grid', 'list', 'clear'] and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass3')
            and m.props.get((m.widgets['vs_hair'], 'y')) == 2 * O['VS_ROW_H'] and vis(m, 'vs_hair')[0] == 1,
            'the "..." opens the card: Grid, List, then Clear History (red, last, a hairline above it), not Import from Card')
     m.calls.clear(); click(m, 'btn_return')
@@ -2330,6 +2331,7 @@ def info_pairs(m):
     return heading, pairs
 
 
+@both_surfaces
 def info_tests(ctx):
     """12a. Station Info: the sheet's second row, the page's pairs, wrapping, the live status, Back."""
     expect = ctx.expect
@@ -2337,7 +2339,7 @@ def info_tests(ctx):
     calls = click(m, 'rn_more')
     expect(vis(m, 'rd_sh_add') == (1, 1) and vis(m, 'rd_sh_info') == (1, 1) and vis(m, 'rd_sh_add_hr')[0] == 0 and vis(m, 'rd_sh_info_hr')[0] == 1
            and ('widget_move', m.widgets['rd_sh_info'], 0, O['PM_ROW_H']) in calls and ('widget_move', m.widgets['rd_sh_card'], 0, O['AH_WIN_H'] - 2 * O['PM_ROW_H']) in calls
-           and ('widget_resize', m.widgets['rd_sh_card'], 320, 2 * O['PM_ROW_H']) in calls and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2',
+           and ('widget_resize', m.widgets['rd_sh_card'], 320, 2 * O['PM_ROW_H']) in calls and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == surface_asset('pc_sheet2'),
            "the round '...' opens a two-row sheet: Add to / Remove from My Stations, then Station Info under a hairline (pc_sheet2, two rows high)")
     click(m, 'rd_sh_scrim')
     expect(vis(m, 'rd_sh_info') == (0, 0) and vis(m, 'rd_sh_card') == (0, 0) and ('window_open', 'm1plus_radioinfo') not in m.calls, 'the scrim closes both rows and opens nothing')

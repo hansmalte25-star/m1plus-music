@@ -812,6 +812,7 @@ def index_tests(ctx):
 INDEX_COST = {}
 
 
+@both_surfaces
 def genre_composer_tests(ctx):
     """Genres and Composers on the Artists page (ACT_ARTISTS with the stock Home tile as its argument): the rows, the stock class queried, the stock order, the title
     of the menu row, the Artist / Album Artist switch gone (hidden and insensitive, a stray click does nothing), a genre's tap on our Songs page, a composer's in Cover
@@ -848,7 +849,7 @@ def genre_composer_tests(ctx):
         expect([vis(m, f'vs_item{i}') for i in range(7)] == [(1, 1)] + [(0, 0)] * 6 and vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_hair')[0] == 0,
                f'{label}: the card has the Name row alone (no Search: no search scope; no Show group), the hairline under Search hidden')
         expect([c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']][-1][1] == 50
-               and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass1' for st in ('normal', 'pressed', 'over'))
+               and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == surface_asset('vs_glass1') for st in ('normal', 'pressed', 'over'))
                and all(m.props.get((m.widgets['vs_item0'], f'style:{st}:border_width')) == 0 for st in ('normal', 'pressed', 'over')),
                f'{label}: a 50 px card in its one-row glass, no stray hairline above the row')
         said = [utf8(c[2]) for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['vs_sub0']]
@@ -886,7 +887,7 @@ def genre_composer_tests(ctx):
            'the Artists card has Search Artists, Artists, Album Artists and Name, with the hairline under Search')
     moves = {i: [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'vs_item{i}']][-1] for i in (6, 4, 5, 0)}
     expect(moves == {6: (0, 0), 4: (0, 50), 5: (0, 100), 0: (0, 150)} and [c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']][-1][1] == 200
-           and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass4' for st in ('normal', 'pressed', 'over'))
+           and all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == surface_asset('vs_glass4') for st in ('normal', 'pressed', 'over'))
            and (m.widgets['vs_item0'], 'style:normal:border_width') not in m.props, f'the rows are packed Search, Artists, Album Artists, Name; a 200 px card in the four-row glass; the hairline above Name stays ({moves})')
     m.calls = []
     m.click('vs_item6', count=40000000)
@@ -1189,6 +1190,7 @@ def scoped_machine(sort=None, albums_page=True, view=b'0\n'):
     return m
 
 
+@both_surfaces
 def scoped_sort_tests(ctx):
     """One album order for every album list (docs/modules/albums.md): the artist's page offers Title, Recently Added and Year (no Artist row, a 200 px card), shows the saved Artist
     order as Title, writes the shared albums-sort; the artist's Cover Flow follows the same order."""
@@ -1208,13 +1210,13 @@ def scoped_sort_tests(ctx):
     moves = {i: [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'vs_item{i}']] for i in (0, 2, 3, 4, 5, 6, 7)}
     expect(moves == {6: [(0, 0)], 7: [(0, 50)], 4: [(0, 100)], 5: [(0, 150)], 0: [(0, 200)], 2: [(0, 250)], 3: [(0, 300)]}, f'the rows are packed from the top: the two action rows, Grid and List, the sorts ({moves})')
     expect(vis(m, 'vs_hair')[0] == 1 and ('widget_move', m.widgets['vs_hair'], 0, 100) in m.calls, 'the hairline under the action rows')
-    expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass7' for st in ('normal', 'pressed', 'over')), 'the card is drawn in the 350 px, seven-row glass')
+    expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == surface_asset('vs_glass7') for st in ('normal', 'pressed', 'over')), 'the card is drawn in the 350 px, seven-row glass')
     expect([c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']][-1][1] == 350, 'the card is 350 px high')
     expect([vis(m, f'vs_tick{i}')[0] for i in range(4)] == [1, 0, 0, 0], 'the saved Artist (the default) shows as Title: Title is ticked')
     # the library page keeps four sorts, the 350 px card and the asset's own seven-row glass
     ml = scoped_machine(); ml.call(PSYMS['albums_open'], count=20000000); ml.calls = []; ml.click('btn_more')
     expect(all(vis(ml, f'vs_item{i}') == (1, 1) for i in range(7)) and [c[2:] for c in ml.calls if c[0] == 'widget_resize' and c[1] == ml.widgets['vs_card']][-1][1] == 350
-           and ml.props.get((ml.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass7', 'the library page keeps its seven rows on the 350 px card, in the seven-row glass')
+           and ml.props.get((ml.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass7'), 'the library page keeps its seven rows on the 350 px card, in the seven-row glass')
     # each saved order on the scoped page: the list, the tick, the stock row a tap opens
     for k, order in SCOPED_ORDERS.items():
         m = scoped_machine(f'{k}\n'.encode()); m.call(PSYMS['ar_open'], a0=0, count=40000000)
@@ -2288,6 +2290,7 @@ def scoped_plain_tests(ctx):
     expect(not [c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['ar_on_retry']], 'and the row\'s marker is known now (no more waiting)')
 
 
+@both_surfaces
 def find_photo_tests(ctx):
     """Find Artist Photo on a library artist's page (docs/modules/onlineart.md "Artist photos"): the "..." card's first row (the Search row's slot with its own text and glyph) opens the Find page for the artist's name;
     back on the page a photo that was picked shows at once (the circle appears, or the picture is read again). A composer's page has no such row."""
@@ -2387,7 +2390,7 @@ def find_photo_tests(ctx):
     opened = [c for c in m.calls if c == ('window_open', 'm1plus_albums')]
     expect(opened and not [c for c in m.calls if c[0] == 'widget_set_tr_text' and c[2] == 'Find Artist Photo'], 'a composer\'s page: the slot keeps its text')
     m.calls = []; m.click('btn_more')
-    expect(vis(m, 'vs_item6') == (0, 0) and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass5', 'and its card has no action row: five rows, the five-row glass')
+    expect(vis(m, 'vs_item6') == (0, 0) and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == surface_asset('vs_glass5'), 'and its card has no action row: five rows, the five-row glass')
     for loc in pod_i18n.LOCALES:
         if not pod_i18n.TEXT['Find Artist Photo'].get(loc): expect(False, f'Find Artist Photo has no {loc} text')
     expect(len({pod_i18n.TEXT['Find Artist Photo'][loc] for loc in pod_i18n.LOCALES}) >= 12, 'the row\'s text is translated in the 13 languages')
