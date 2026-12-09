@@ -2875,6 +2875,10 @@ def daily():
         sec.children.append(Widget('button', D.DM_X + x, D.DM_HOME_TOP + D.DM_HOME_BUTTON_Y, D.DM_HOME_BUTTON_W, D.DM_HOME_BUTTON_H, [
             ('name', name), ('enable', 'true'), ('style', 'img_btn_style'),
             ('style:normal:icon', image), ('style:over:icon', image), ('style:pressed:icon', image + '_down')]))
+    sec.children.extend((
+        hidden(label('pod_dm_check', 103, D.DM_HOME_STATUS_Y, 14, D.DM_HOME_STATUS_H, '✓', 11, '#8DE6AB')),
+        hidden(label('pod_dm_status', 119, D.DM_HOME_STATUS_Y, 156, D.DM_HOME_STATUS_H, 'Updated just now', 11, '#EBEBEC', 'left')),
+    ))
     sec.children += style_labels((('pod_dm_title', D.DM_TITLE_PX, INK_RGB), ('pod_dm_sub', D.DM_SUB_PX, '#%02X%02X%02X' % D.SUB_RGB)))
     return sec
 

@@ -211,8 +211,9 @@ typedef struct {
 } job_t;
 
 static struct {
-    void *win, *card, *disc, *playlist, *remix, *busy, *sec, *sv;
-    unsigned timer;
+    void *win, *card, *disc, *playlist, *remix, *busy, *status, *check, *sec, *sv;
+    unsigned timer, status_timer, status_at, busy_at;
+    int busy_op;
     int fg, on, shown, have, load, restore_tried;
     unsigned t0;
     /* the mix as the file holds it */
@@ -590,9 +591,56 @@ static void dm_free_picks(job_t *j) {
  * so hit testing never picks it. An asset without the widget is left alone. */
 static void dm_busy(int on) {
     void *w = dm.busy;
-    if (!w || !widget_get_visible(w) == !on) return;
+    if (!w || !!widget_get_visible(w) == !!on) return;
+    if (on) {
+        dm.busy_at = (unsigned)time_now_ms();
+        dm.busy_op = 255;
+        widget_set_opacity(w, dm.busy_op);
+    }
     widget_set_visible(w, on, 0);
     widget_invalidate_force(w, (void *)0);
+}
+
+static void dm_busy_pulse(void) {
+    static const unsigned char opacity[] = {255, 224, 184, 145, 184, 224};
+    int op;
+    if (!dm.busy || !widget_get_visible(dm.busy) || !dm.shown) return;
+    op = opacity[(((unsigned)time_now_ms() - dm.busy_at) / 120u) % sizeof opacity];
+    if (op == dm.busy_op) return;
+    dm.busy_op = op;
+    widget_set_opacity(dm.busy, op);
+    widget_invalidate_force(dm.busy, (void *)0);
+}
+
+static void dm_status_hide(void) {
+    m1_timer_stop(&dm.status_timer);
+    if (!dm.status || !widget_get_visible(dm.status)) return;
+    widget_set_visible(dm.status, 0, 0);
+    widget_invalidate_force(dm.status, (void *)0);
+    if (dm.check) {
+        widget_set_visible(dm.check, 0, 0);
+        widget_invalidate_force(dm.check, (void *)0);
+    }
+}
+
+static int dm_status_expire(const void *timer) {
+    (void)timer;
+    dm.status_timer = 0;
+    dm_status_hide();
+    return RET_OK;
+}
+
+static void dm_status_updated(void) {
+    dm_status_hide();
+    if (!dm.status || !dm.fg || !dm.shown) return;
+    dm.status_timer = timer_add(dm_status_expire, (void *)0, 3000);
+    if (!dm.status_timer) return;
+    widget_set_visible(dm.status, 1, 0);
+    widget_invalidate_force(dm.status, (void *)0);
+    if (dm.check) {
+        widget_set_visible(dm.check, 1, 0);
+        widget_invalidate_force(dm.check, (void *)0);
+    }
 }
 
 static void dm_job_free(job_t *j) {
@@ -613,7 +661,12 @@ static void dm_job_end(int failed) {
     dm.job = (job_t *)0;
     dm_busy(0);
     if (failed) dm.fail_day = j->day;
-    if (j->manual && dm.fg) pod_toast(TR(failed ? "Failed" : "Updated just now"));
+    if (j->manual && dm.fg) {
+        if (failed)
+            pod_toast(TR("Failed"));
+        else
+            dm_status_updated();
+    }
     dm_job_free(j);
 }
 
@@ -1580,6 +1633,7 @@ static int dm_on_remix(void *ctx, void *e) {
         return RET_OK;
     }
     if (dm.job && dm.job->manual) return RET_OK; /* coalesce a repeated tap */
+    dm_status_hide();
     dm_job_cancel(); /* replace an automatic or art-only job, not the committed mix */
     dm.load = 0;
     dm_regen_req = 1;
@@ -1698,13 +1752,17 @@ static int dm_tick(const void *timer) {
     (void)timer;
     dm.timer = 0; /* this one ends with the return */
     if (!dm.win || !dm.fg) return RET_OK;
-    if (m1_screen_lit()) dm_work();
+    if (m1_screen_lit()) {
+        dm_busy_pulse();
+        dm_work();
+    }
     dm_kick();
     return RET_OK;
 }
 
 static void dm_stop(void) {
     dm_unarm();
+    m1_timer_stop(&dm.status_timer); /* the window and its widgets are going away */
     dm.busy = (void *)0; /* (the window is going away: nothing to hide) */
     dm_job_cancel();
     if (dm.bmp) bitmap_destroy(dm.bmp);
@@ -1725,6 +1783,7 @@ static int dm_on_background(void *ctx, void *e) {
     dm.fg = 0;
     dm.down = 0;
     dm_unarm();
+    dm_status_hide();
     if (dm.job) {
         int art = dm.job->art_only;
         dm_job_cancel();
@@ -1750,6 +1809,8 @@ void dailymix_start(void *win) {
     dm.win = win;
     dm.sec = widget_lookup(win, "pod_daily", 1);
     dm.busy = widget_lookup(win, "pod_dm_busy", 1);
+    dm.status = widget_lookup(win, "pod_dm_status", 1);
+    dm.check = widget_lookup(win, "pod_dm_check", 1);
     dm.card = widget_lookup(win, "pod_dm_card", 1);
     dm.disc = widget_lookup(win, "pod_dm_play", 1);
     dm.playlist = widget_lookup(win, "pod_dm_playlist", 1);

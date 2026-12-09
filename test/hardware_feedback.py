@@ -29,6 +29,8 @@ static unsigned time_now_ms(void){return now;}
 static int m1_screen_lit(void){return 1;}
 static void pod_toast(const char*s){assert(s);++toasts;}
 static void dm_busy(int b){busy=b;}
+static void dm_busy_pulse(void){}
+static void dm_status_hide(void){}
 static void dm_job_cancel(void){++cancels;dm.job=0;}
 static void m1_timer_stop(unsigned *t){*t=0;}
 static unsigned timer_add(int(*f)(const void*),void*p,unsigned ms){(void)f;(void)p;delay=ms;return reject_timer?0:1;}

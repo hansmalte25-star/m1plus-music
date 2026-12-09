@@ -56,16 +56,20 @@ class DM(recent.ST):
         self.u.mem_write(self.dhead + 0x24, struct.pack('<H', 0x1))
         self.busy = self.widget(self.zv, 284, D.DM_HOME_TOP + 9, 16, 16, self.daily)
         self.u.mem_write(self.busy + 0x24, struct.pack('<H', 0x1))           # hidden and insensitive: the asset's
+        self.dm_status = self.widget(self.zv, 119, D.DM_HOME_STATUS_Y, 156, D.DM_HOME_STATUS_H, self.daily)
+        self.dm_check = self.widget(self.zv, 103, D.DM_HOME_STATUS_Y, 14, D.DM_HOME_STATUS_H, self.daily)
+        for w in (self.dm_status, self.dm_check): self.u.mem_write(w + 0x24, struct.pack('<H', 0x1))
         self.card = self.widget(self.zv, D.DM_X, D.DM_HOME_TOP, D.DM_W, D.DM_HOME_H, self.daily, emitter=True)
         buttons = {name: self.widget(self.zv, D.DM_X + x, D.DM_HOME_TOP + D.DM_HOME_BUTTON_Y, D.DM_HOME_BUTTON_W, D.DM_HOME_BUTTON_H, self.daily, emitter=True) for name, _, x in D.DM_HOME_BUTTONS}
         self.disc = buttons["pod_dm_play"]
         self.dlab = [self.widget(self.zv, 0, 0, 10, 10, self.daily) for _ in range(2)]
         for lab in self.dlab: self.u.mem_write(lab + 0x24, struct.pack('<H', 0x1))
-        self.kids(self.daily, [self.dhead, self.card, self.busy] + list(buttons.values()) + self.dlab)
+        self.kids(self.daily, [self.dhead, self.card, self.busy] + list(buttons.values()) + [self.dm_check, self.dm_status] + self.dlab)
         self.kids(sv, self.rows + [self.daily, self.shelf, self.pad])
         self.widgets.update({'pod_daily': self.daily, 'pod_dm_head': self.dhead, 'pod_dm_busy': self.busy, 'pod_dm_card': self.card, 'pod_dm_play': self.disc,
                              'pod_dm_title': self.dlab[0], 'pod_dm_sub': self.dlab[1]})
         self.widgets.update(buttons)
+        self.widgets.update(pod_dm_status=self.dm_status, pod_dm_check=self.dm_check)
         self.arrange(); self.relayout()
         self.stock_songlist = True
 
@@ -361,7 +365,12 @@ def asset_tests(ctx):
     expect(kids[-3:] == ['pod_daily', 'pod_shelf', 'pod_pad'], f'the section sits after the rows and before the shelf ({kids[-4:]})')
     expect(sec.type == 'view' and (sec.x, sec.y, sec.w, sec.h) == (0, 0, U.SH_W, D.DM_HOME_SEC_H) and sec.get('visible') == 'false' and sec.get('sensitive') == 'false',
            'pod_daily is a 310 x 142 view, hidden and insensitive in the asset')
-    expect([c.name for c in sec.children] == ['pod_dm_head', 'pod_dm_card', 'pod_dm_busy', 'pod_dm_playlist', 'pod_dm_play', 'pod_dm_remix', 'pod_dm_title', 'pod_dm_sub'], 'the reference card and three native tiles')
+    expect([c.name for c in sec.children] == ['pod_dm_head', 'pod_dm_card', 'pod_dm_busy', 'pod_dm_playlist', 'pod_dm_play', 'pod_dm_remix', 'pod_dm_check', 'pod_dm_status', 'pod_dm_title', 'pod_dm_sub'], 'the reference card and three native tiles')
+    for name, value in (('pod_dm_status', 'Updated just now'), ('pod_dm_check', '✓')):
+        w = sec.find(name)
+        expect(w.get('text') == value and w.get('visible') == 'false' and w.get('sensitive') == 'false'
+               and w.y == D.DM_HOME_TOP + D.DM_HOME_BUTTON_Y + D.DM_HOME_BUTTON_H
+               and w.y + w.h <= D.DM_HOME_TOP + D.DM_HOME_H, f'{name} has a fixed noninteractive slot below the tiles')
     head = sec.find('pod_dm_head')
     expect(head.get('visible') == 'false' and all(head.get(f'style:{state}:text_color') == U.INK_RGB for state in ('normal', 'pressed')),
            'the retained heading uses section ink in both states while the reference artwork carries the visible heading')
@@ -566,7 +575,19 @@ def job_tests(ctx):
     old_paths = mix_paths(m)
     m.click('pod_dm_remix')
     expect('timer_add' in m.names(), 'Remix schedules work while Home remains open')
+    before_y = m.abs_pos(m.shelf)
+    m.clock += 120
+    m.call(PSYMS['dm_tick'], a0=0, count=2000000)
+    expect(('widget_set_opacity', m.busy, 224) in m.calls, 'the busy glyph pulses only its own opacity')
     m.ticks(limit=600)
+    status_arms = [c for calls in m.tick_log for c in calls if c[0] == 'timer_add' and c[2] == 3000]
+    expect(len(status_arms) == 1 and m.is_visible(m.dm_status) and m.is_visible(m.dm_check) and not m.flags(m.dm_status) & 8,
+           'a real successful Remix shows the noninteractive confirmation with a three-second expiry')
+    expect(not [c for calls in m.tick_log for c in calls if c[0] == 'toast'],
+           'a successful Remix never shows a stock toast')
+    m.call(status_arms[0][1], a0=0, count=100000)
+    expect(not m.is_visible(m.dm_status) and not m.is_visible(m.dm_check) and m.abs_pos(m.shelf) == before_y,
+           'expiry hides the confirmation without moving the neighboring shelf')
     new_picks = X.select(mdl, X.seed_for(day, 2), old_paths)
     expect(X.parse_mix(m.fs[MIX])[3] == 2 and mix_paths(m) == [mdl[i]['path'] for i in new_picks], 'Remix commits a fresh selection without reopening Home')
     m = fresh(wd, setting=b'0\n'); m.call(PSYMS['dm_tick'], a0=0, count=2000000)   # (the one-shot of the start, which arms nothing with the card off)

@@ -11,7 +11,9 @@ No new stock hook or boot work. Widget events and the existing Home timer drive 
 
 ## Layout
 
-`pod_daily` is 310 x 142, hidden and insensitive until a mix exists and the switch is on. The 296 x 126 reference background `dm_home` sits at (12,8), with three 88 x 49 native buttons at section x 22, 116 and 210, y 74. The background and normal/pressed tile PNGs are kept in `assets/daily-home`, copied by `mod_icons.py` into the image asset set. The subtitle and labels intentionally remain German/English exactly as in the supplied reference. The clipped bottom frame is reconstructed; the green proposal annotation is excluded. The old gradient art generator and file format are retained for the detailed playlist page and existing cache behaviour. The busy mark shows in the card's upper right while the job runs.
+`pod_daily` is 310 x 142, hidden and insensitive until a mix exists and the switch is on. The 296 x 126 reference background `dm_home` sits at (12,8), with three 88 x 49 native buttons at section x 22, 116 and 210, y 74. The background and normal/pressed tile PNGs are kept in `assets/daily-home`, copied by `mod_icons.py` into the image asset set. The subtitle and labels match the reference artwork. The old gradient art generator and file format are retained for the detailed playlist page and existing cache behaviour.
+
+The refresh glyph pulses while the job runs, updating only that widget and only when its opacity changes. After a successful manual refresh, a fixed, insensitive row below the tiles shows a green check and “Updated just now” in place of the stock toast. The row clears after three seconds or on leaving Home. It never changes the section size or shifts the shelf below it.
 
 ## Files
 
