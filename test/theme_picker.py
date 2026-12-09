@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import awtk_ui
 import mod_icons as icons
+import matte_assets as matte
 import pod_i18n as I
 import pod_pages as P
 import pod_settings as ST
@@ -46,6 +47,8 @@ def main():
         (root / FONT).parent.mkdir(parents=True)
         shutil.copyfile(font, root / FONT)
         (root / 'rootfs' / U.UI).mkdir(parents=True)
+        for name in matte.LOCK_ICONS:
+            shutil.copyfile(Path(icons.PNG) / (name + '.png'), root / icons.IMG / (name + '.png'))
         icons.add_matte_icons(root)
         U.write_assets(root / 'rootfs', [page, P.APPEARANCE_PAGE])
         data = (root / 'rootfs' / U.UI / (page.key + '.bin')).read_bytes()

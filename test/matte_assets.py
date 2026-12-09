@@ -24,7 +24,7 @@ def contrast(a, b):
 
 def main():
     images = m.assets()
-    assert len(images) == 17
+    assert len(images) == 18
     assert tuple(images) == tuple(m.asset_names())
     for name, image in images.items():
         w, h = image.size
@@ -60,6 +60,8 @@ def main():
         else:
             assert (w, h) == (304, 56)
     assert images["mb_matte"].getchannel("A").tobytes() == images["mb_matte_down"].getchannel("A").tobytes()
+    assert images["lk_card_matte"].tobytes() == images["mb_matte"].tobytes()
+    assert len(set(m.lock_icon_names())) == 9
     assert m.pane(7, 9, 0).getchannel("A").getextrema() == (255, 255)
     for geometry in ((0, 56, 18), (304, 0, 18), (304, 56, -1), (304, 56, 29)):
         try:
@@ -72,7 +74,7 @@ def main():
         for ink in (m.PRIMARY, m.SECONDARY, m.ACCENT, m.DESTRUCTIVE):
             assert contrast(ink, surface) >= 4.5, (ink, surface)
     assert contrast(m.BACKGROUND, m.ACCENT) >= 4.5
-    print("PASS: 17 Matte assets, geometry, complete alpha masks, RGB edges, PNG round trips and palette contrast")
+    print("PASS: 18 Matte panes (including isolated lock pane), geometry, complete alpha masks, RGB edges, PNG round trips and palette contrast")
 
 
 if __name__ == "__main__":

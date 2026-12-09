@@ -1922,6 +1922,8 @@
 #define ACC_PINK 0xff45e1
 #define ACC_TINT 22
 #define ACC_WASH 12  /* the Tinted background: a dark neutral colour (channels within LIGHT_SPREAD, none above ACC_DARK) takes this percent of the accent */
+#define MATTE_WASH 4 /* subdued tint of the opaque Matte panes */
+#define MATTE_LIGHT_ACC 55 /* percent of accent brightness for the Matte progress on Light */
 #define ACC_DARK 0x40
 #define ACC_CARD 0x1c1c1e /* the one near-black surface (tools/pod_roles.py SURFACE_RGB): the Settings cards, fields, flat pills, tiles */
 #define ACC_TRACK_R 51

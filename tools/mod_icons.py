@@ -2001,9 +2001,9 @@ def np_names(): return sorted(set(NP) | {v[4] for v in NP.values() if v[4]})
 
 def added_rels(stock_rootfs=None, *args):
     """Rootfs-relative paths of the files this step adds (fwtool --allow-added): the M1+ Music row icons."""
-    from matte_assets import asset_names
+    from matte_assets import asset_names, lock_icon_names
     from theme_preview import NAMES
-    return [f'{IMG.removeprefix("rootfs/")}/{n}.png' for n in pod_names() + sorted(asset_names() + list(NAMES))]
+    return [f'{IMG.removeprefix("rootfs/")}/{n}.png' for n in pod_names() + sorted(asset_names() + lock_icon_names() + list(NAMES))]
 
 def load_pins(): return _load_pins(_PIN_FILE)
 
@@ -2184,7 +2184,7 @@ def add_album_icons(out):
 
 def add_matte_icons(out):
     """Package the new panes alongside, never over, the Frosted assets."""
-    from matte_assets import assets
+    from matte_assets import assets, LOCK_ICONS, lock_icon_names
     from mod_font import FONT
     from theme_preview import assets as preview_assets
     images = assets()
@@ -2193,6 +2193,12 @@ def add_matte_icons(out):
         q = os.path.join(out, IMG, name + '.png')
         assert not os.path.exists(q), f'{name}.png already in the tree'
         image.save(q, optimize=True)
+        os.chmod(q, IMG_MODE); os.utime(q, (IMG_MTIME, IMG_MTIME))
+    # mod_nowplaying ran earlier; copy its exact transport glyphs under palette-exempt cache names.
+    for original, name in zip(LOCK_ICONS, lock_icon_names()):
+        q = os.path.join(out, IMG, name + '.png')
+        assert not os.path.exists(q), f'{name}.png already in the tree'
+        shutil.copyfile(os.path.join(out, IMG, original + '.png'), q)
         os.chmod(q, IMG_MODE); os.utime(q, (IMG_MTIME, IMG_MTIME))
 
 

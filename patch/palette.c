@@ -482,10 +482,23 @@ static unsigned flip_channel(unsigned v, unsigned a, int premul) {
  * LIGHT_WHOLE names (plates and cards of ours: the settings cards, glass, sheets) flip every neutral pixel. Any other image flips whole when it has no colour (no opaque pixel more
  * than LIGHT_CHROMA saturated) and is mostly glyph (under 1/LIGHT_SURFACE of its area opaque and darker than LIGHT_GLYPH): white marks, chevrons and status icons turn dark, while a
  * grey or dark disc keeps its white glyph. bitmap_t: w @0, h @4, flags u16 @0xc (BITMAP_PREMULTI), format u16 @0xe; the 32 bit formats 1 - 4 hold r, g, b, a at BITMAP_RGBA_AT. */
+/* Only the 17 native Matte panes, not preview thumbnails, paths or arbitrary prefixes. */
+static int matte_pane(const char *name) {
+    static const char *const prefix[] = {"matte_sheet", "vs_matte"};
+    unsigned i;
+    if (!strcmp(name, "mb_matte") || !strcmp(name, "mb_matte_down")) return 1;
+    for (i = 0; i < sizeof prefix / sizeof prefix[0]; ++i) {
+        const char *p = prefix[i], *n = name;
+        while (*p && *p == *n) ++p, ++n;
+        if (!*p && *n >= '1' && *n <= (i ? '7' : '8') && !n[1]) return 1;
+    }
+    return 0;
+}
+
 static void light_image(const char *name, void *bitmap) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned format, stride, y, x, hue = 0, solid = 0, c, a, r, g, b;
-    int w, h, whole, premul;
+    int w, h, whole, premul, matte;
     unsigned char *px, *p;
     const unsigned char *o;
     const char *s;
@@ -498,7 +511,8 @@ static void light_image(const char *name, void *bitmap) {
     if (format >= 4 || w <= 0 || h <= 0 || w > 4096 || h > 4096) return;
     stride = bitmap_get_line_length(bitmap);
     if (stride < (unsigned)w * 4) return;
-    whole = has_prefix(name, whole_names);
+    matte = matte_pane(name);
+    whole = matte || has_prefix(name, whole_names);
     premul = *(unsigned short *)((char *)bitmap + BITMAP_FLAGS) & BITMAP_PREMULTI;
     px = bitmap_lock_buffer_for_write(bitmap);
     if (!px) return;
@@ -522,7 +536,7 @@ static void light_image(const char *name, void *bitmap) {
         for (p = px + y * stride, x = 0; x < (unsigned)w; ++x, p += 4) {
             a = p[o[3]];
             if (!a) continue;
-            if (whole) {
+            if (whole && !matte) {
                 r = p[o[0]], g = p[o[1]], b = p[o[2]];
                 if (premul) r = r * 255 / a, g = g * 255 / a, b = b * 255 / a;
                 if ((r > g ? r > b ? r : b : g > b ? g : b) - (r < g ? r < b ? r : b : g < b ? g : b) > LIGHT_SPREAD)
@@ -628,9 +642,9 @@ static void accent_image(int kind, void *bitmap, unsigned acc) {
 
 /* The Tinted background's surfaces (TINT_SURFACE: the settings cards, the sheets, the mini player's glass, the navbar's fade): every opaque-enough dark neutral pixel takes ACC_WASH percent
  * of the accent (tools/palette.py wash_pixel); light pixels, hues and alpha stay. Premultiplied pixels are converted to straight and back. */
-static void tint_image(void *bitmap, unsigned acc) {
+static void tint_image(void *bitmap, unsigned acc, int matte) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    unsigned format, stride, y, x, i, a, v[3], w4, h4, hi, lo;
+    unsigned format, stride, y, x, i, a, v[3], w4, h4, hi, lo, pct = matte ? MATTE_WASH : ACC_WASH;
     int premul;
     unsigned char *px, *p;
     const unsigned char *o;
@@ -653,9 +667,9 @@ static void tint_image(void *bitmap, unsigned acc) {
                 if (premul) v[i] = v[i] * 255 / a > 255 ? 255 : v[i] * 255 / a;
                 hi = v[i] > hi ? v[i] : hi, lo = v[i] < lo ? v[i] : lo;
             }
-            if (hi > ACC_DARK || hi - lo > LIGHT_SPREAD) continue;
+            if (!matte && (hi > ACC_DARK || hi - lo > LIGHT_SPREAD)) continue;
             for (i = 0; i < 3; ++i) {
-                v[i] = (v[i] * (100 - ACC_WASH) + (acc >> (8 * i) & 255) * ACC_WASH + 50) / 100;
+                v[i] = (v[i] * (100 - pct) + (acc >> (8 * i) & 255) * pct + 50) / 100;
                 p[o[i]] = (unsigned char)(premul ? v[i] * a / 255 : v[i]);
             }
         }
@@ -688,8 +702,10 @@ static void pal_image(const char *name, void *bitmap) {
         accent_image(kind, bitmap, acc);
     else if (pal_light())
         light_image(name, bitmap);
+    else if (pal.tint_on && matte_pane(name))
+        tint_image(bitmap, acc, 1);
     else if (pal.tint_on && has_prefix(name, surface_names) && !has_slash_colon(name))
-        tint_image(bitmap, acc);
+        tint_image(bitmap, acc, 0);
 }
 
 int m1plus_image_add(void *manager, const char *name, void *bitmap) {
@@ -697,9 +713,7 @@ int m1plus_image_add(void *manager, const char *name, void *bitmap) {
     return stock_image_add_trampoline(manager, name, bitmap);
 }
 
-/* Independent of the saved background and accent settings. Effective Black includes
- * Tinted + Neutral and Auto at night. Keep legacy surfaces for effective Light/Tinted
- * and recovery until those variants have contrast-verified Matte assets. */
+/* Saved surface is independent of the background and accent. Recovery retains stock surfaces. */
 #define SURFACE_FILE "/mnt/data/m1plus/appearance-surface"
 static struct {
     int loaded, saved;
@@ -736,8 +750,18 @@ void pal_surface_reload(void) {
     if (pal_surface_saved() != old) pal_surface_windows();
 }
 
-int pal_matte(void) {
-    return !home_off() && access(BAD_NOTE, F_OK) != 0 && pal_background() == PAL_BLACK && !pal_surface_saved();
+int pal_matte_player(void) {
+    return !home_off() && access(BAD_NOTE, F_OK) != 0 && !pal_surface_saved();
+}
+
+/* Light menus still use their legacy surfaces: their shared warning/selection roles need separate contrast work. */
+int pal_matte(void) { return pal_matte_player() && !pal_light(); }
+
+/* Only the Home Matte progress fill: preserve the accent hue, reduce its brightness on Light. */
+unsigned pal_matte_progress(void) {
+    unsigned acc = pal_accent_color(pal_accent());
+    if (acc == ACC_NEUTRAL_WORD) return pal_map(RGBW(ROLE_PROGRESS));
+    return pal_light() ? 0xff000000u | pal_mix(0, acc, MATTE_LIGHT_ACC) : acc;
 }
 
 void pal_surface_style(void *card, const char *normal, const char *pressed) {

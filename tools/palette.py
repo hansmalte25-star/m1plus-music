@@ -25,6 +25,7 @@ DAY_FROM, DAY_UNTIL = C["LIGHT_FROM"], C["LIGHT_UNTIL"]
 TINT, TRACK_R, FILL_R, KNOB_R = (C[k] for k in ('ACC_TINT', 'ACC_TRACK_R', 'ACC_FILL_R', 'ACC_KNOB_R'))
 TILE = tuple(C['ACC_TILE'].to_bytes(3, 'big'))   # the Library tiles' square (the surface); its red is the lightness scale's low end
 TILE_R = TILE[0]
+MATTE_WASH, MATTE_LIGHT_ACC = C['MATTE_WASH'], C['MATTE_LIGHT_ACC']
 WASH, DARK = C['ACC_WASH'], C['ACC_DARK']   # the Tinted background: percent of the accent in a dark neutral colour, and the brightest channel that still counts as dark
 CARD = tuple(C['ACC_CARD'].to_bytes(3, 'big'))   # the settings card colour
 ROLE_PRESS_ROW, ROLE_PROGRESS, ROLE_PRESS_PILL, ROLE_PRESS_QPILL, ROLE_FILL, ROLE_SHEET_PRESS = (C[k] for k in ('ROLE_PRESS_ROW', 'ROLE_PROGRESS', 'ROLE_PRESS_PILL', 'ROLE_PRESS_QPILL', 'ROLE_FILL', 'ROLE_SHEET_PRESS'))
@@ -181,11 +182,24 @@ def plain(name):
     return bool(name) and '/' not in name and ':' not in name
 
 
+def matte_pane(name):
+    """The exact 17 palette-managed Matte panes (not the lock-screen aliases)."""
+    return name in ('mb_matte', 'mb_matte_down') or name in tuple(
+        f'{prefix}{row}' for prefix, rows in (('matte_sheet', 8), ('vs_matte', 7)) for row in range(1, rows + 1))
+
+
+def matte_progress(bg, ac):
+    rgb = ACCENT_RGB.get(ac)
+    if rgb is None:
+        return map_colour((255, 255, 254), bg, ac)
+    return mix_pct((0, 0, 0), rgb, MATTE_LIGHT_ACC) if bg == 'light' else rgb
+
+
 def image_flips(name, im):
     """None (the image stays), 'whole' (a plate of ours: every neutral pixel flips) or 'glyph' (a theme image without colour that is mostly glyph: every pixel flips).
     The glyph rule is q2-pod's: no pixel (alpha 128 and up) more than LIGHT_CHROMA saturated, and under 1/LIGHT_SURFACE of the area opaque and darker than LIGHT_GLYPH."""
     if not plain(name) or name.startswith(KEEP): return None
-    if name.startswith(WHOLE): return 'whole'
+    if name.startswith(WHOLE) or matte_pane(name): return 'whole'
     w, h = im.size
     px = im.convert('RGBA').getdata()
     solid = 0
@@ -204,7 +218,8 @@ def flip_image(name, im):
     if how is None: return im
     out = Image.new('RGBA', im.size)
     every = lambda p: tuple(flip_v(v) for v in p[:3]) + tuple(p[3:])   # a glyph image: every channel (nothing in it has colour but pixels too faint to count)
-    out.putdata([(every(p) if how == 'glyph' else flip(p)) if p[3] else p for p in im.getdata()])   # (a clear pixel's colour is not seen: the device leaves it)
+    mapper = every if how == 'glyph' or matte_pane(name) else flip
+    out.putdata([mapper(p) if p[3] else p for p in im.getdata()])   # (a clear pixel's colour is not seen: the device leaves it)
     return out
 
 
@@ -253,7 +268,7 @@ def accent_kind(name):
 
 def tint_surface(name):
     """A theme image the Tinted background tints: a plain name with one of the TINT_SURFACE prefixes."""
-    return plain(name) and name.startswith(TINT_SURFACE)
+    return plain(name) and (name.startswith(TINT_SURFACE) or matte_pane(name))
 
 
 PA_TRACK_A, DL_TRACK_R, DL_ARC_R = C['PA_TRACK_A'], C['PA_DL_TRACK_R'], C['PA_DL_ARC_R']   # pc_atlas' rings: the Podcasts ring's track alpha, the download ring's track and arc greys
@@ -283,7 +298,10 @@ def render_image(name, im, bg='black', ac='neutral'):
         from PIL import Image
         im = im.convert('RGBA')
         out = Image.new('RGBA', im.size)
-        out.putdata([wash(p, ac) if p[3] else p for p in im.getdata()])
+        if matte_pane(name):
+            out.putdata([mix_pct(p[:3], ACCENT_RGB[ac], MATTE_WASH) + (p[3],) if p[3] else p for p in im.getdata()])
+        else:
+            out.putdata([wash(p, ac) if p[3] else p for p in im.getdata()])
         return out
     from PIL import Image
     im = im.convert('RGBA')

@@ -60,12 +60,14 @@ void pal_bar_follow(void *bar);
 #define ui_fill_color(canvas, c) canvas_set_fill_color(canvas, ui_ink(c))
 
 /* Saved surface: 0 Matte, 1 Frosted. Cached after first read; setters persist before publishing.
- * Effective Matte is limited to effective Black (including Tinted + Neutral and Auto at night),
- * with the boot guard and kill switch absent. Call pal_matte
- * at window/layout events, never in a paint or audio callback. */
+ * With the boot guard and kill switch absent, the players support all palettes; menus still
+ * use the legacy family in Light. Call these selectors at window/layout events, never in paint/audio. */
 int pal_surface_saved(void);
 int pal_surface_set(int mode);
 int pal_matte(void);
+int pal_matte_player(void);
+/* Home Matte progress ink; cache on surface/palette refresh, never query from paint. */
+unsigned pal_matte_progress(void);
 /* Called on successful removal of the surface setting in Settings Files. */
 void pal_surface_reload(void);
 /* Set all six native widget states, with a separate pressed image where supplied. */

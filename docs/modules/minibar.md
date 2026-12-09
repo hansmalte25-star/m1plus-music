@@ -47,15 +47,21 @@ The window is 450 px tall. Geometry is card-local unless noted.
 
 ## Surface selection
 
-The saved Theme choice is cached in `patch/palette.c`. In effective Black background mode the Home
-bar and mini lock-screen card use the Matte assets by default; Frosted restores their original
-images. A successful Theme write refreshes the resident bars without restarting playback.
-Foreground events also reconcile the current surface. Matte frees the blur plane, while
-Frosted allocates it when needed and binds its handlers at most once per window. If binding or
-allocation fails, Frosted stays sharp. Both modes use the same controls, timer and cover.
-Tinted with Neutral and Light Auto at night use the same effective Black palette and can use Matte.
-Effective Tinted, effective Light and recovery modes retain the legacy surface family. Accent
-and Auto clock changes reconcile the resident surfaces after the existing palette cache refresh.
+The saved Theme choice is cached in `patch/palette.c`. The Home bar and mini lock-screen card
+use Matte by default in all effective background palettes; Frosted restores their original images.
+A successful Theme write refreshes resident bars without restarting playback. Foreground events
+also reconcile the current surface. Matte frees the blur plane; Frosted allocates it when needed
+and binds handlers at most once per window. Failure leaves Frosted sharp. Both modes share the
+same controls, timer and cover. Recovery keeps the legacy family.
+
+The 17 Home/menu panes use the existing palette image hook: exact names, a 4% accent wash in
+Tinted and full-channel neutral inversion in Light. The separate `lk_card_matte` and nine
+`lk_card_mb_*` transport aliases are exempt through the existing `lk_card` prefix, so the lock
+card and white glyphs keep their contrast over wallpaper regardless of Home's cached assets.
+Black and Tinted menus use Matte; Light menus retain legacy surfaces because their shared
+warning and selection colours need additional contrast work. Accent and Auto clock changes
+use the existing image cache refresh. The Home progress colour is cached with the surface:
+Neutral follows the standard role and other accents retain their hue at 55% brightness in Light.
 
 The Home Matte card draws its cached 2 px progress bar after painting the cover. The existing
 lit-page timer reads `get_playtimeandlength(&elapsed, &total)` (seconds, success exactly 1),
