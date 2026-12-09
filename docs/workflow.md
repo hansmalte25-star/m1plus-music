@@ -13,8 +13,8 @@ uv run python -I tools/mod_wpa.py --fetch   # hostap sources for the Wi-Fi suppl
 make doctor
 ```
 
-- Each checkout and worktree runs its own `make setup`: its own uv `.venv` (Python 3.15) and its
-  own `work/` and `out/`. Never borrow another checkout's interpreter or write into its outputs.
+- Run `make setup` in each worktree for its own Python 3.15 `.venv`, `work/` and `out/`.
+  Never use another checkout's interpreter or write to its outputs.
 - Firmware, fonts and a matching stock tree can be read from the main checkout via
   `tools/paths.py`, which resolves read-only inputs.
 - Update `pyproject.toml` and `uv.lock` together (`uv sync --locked`).
@@ -63,15 +63,14 @@ reach.
 | Branch done or squash merge | `make dev` once. An identical tree reuses the passing build in seconds. |
 | Payload instruction budgets or stress inputs touched | Add `PERF=1` to that one run. |
 
-- The user guides change only when the change is user-visible. Module docs change only when
-  behaviour or interfaces change.
+- Update user guides for visible changes, module docs for behaviour or interface changes.
 
 Dev artifacts: `out/dev/<tag>/` (newest 10 per checkout, `DEV_KEEP`, plus `latest`): `tree/`, `update.bin`, logs, `results.json`.
 `tree/build.json` records the tag, inputs, environment and artifact hashes. Tests and packaging
 use the same tree; About, the preview and the package use its tag.
 
 - Targeted `make test` reuses `work/check`'s tree when nothing outside `test/` changed (~3 s).
-- Only a fully passing build becomes `latest`; a failed run leaves the previous one. `BUILD=out/dev/<tag>` picks another.
+- Only a passing build becomes `latest`; select another with `BUILD=out/dev/<tag>`.
 - `make flash` verifies the full test receipt, package, target card and read-back hash. It never
   rebuilds. `VOLUME=/Volumes/Name` picks another card; `DRY_RUN=1` checks without copying.
 - Dev tags are `V2.1z` plus four checkout-namespace letters and four counter letters. Keep the
@@ -93,21 +92,21 @@ uv run python -I tools/check.py --test albums/toggle_tests
 uv run python -I tools/check.py --tests-only --jobs 4 --timeout 300
 ```
 
-Previews: `tools/preview/preview*.py` write to `out/preview/` (gitignored). The release sheet: `uv run python -I tools/preview/preview.py WORKDIR`.
+`tools/preview/preview*.py` write to gitignored `out/preview/`. Release sheet: `uv run python -I tools/preview/preview.py WORKDIR`.
 
 ## Formatting and lint
 
 - Run `make format` after editing C. It covers tracked payload C and headers: four spaces,
   attached braces, 120 columns. `make dev` runs `format-check`. `LLVM_BIN` or `CLANG_FORMAT`
-  selects Homebrew clang-format. A reformat-only commit stays apart from functional changes.
+  selects Homebrew clang-format. Keep reformat-only commits separate.
 - `make lint` runs pinned Ruff bug and syntax checks without formatting. Test, dev and check
   targets run it first. Star imports are allowed in `test/pod/*.py` and
   `tools/preview/preview_tape.py`.
 
 ## Integration and restore
 
-Feature branches leave `VERSION`, goldens and history unchanged. GitHub releases and git tags use
-the plain `VERSION` without a `v`; dev About shows the dev tag.
+Feature branches leave `VERSION`, goldens and history unchanged. Releases and git tags use
+`VERSION` without `v`; dev About shows the dev tag.
 
 At integration, bump `VERSION` in `tools/build.py` (patch for fixes, minor for features, major by
 decision). `TAG = V2.1-<VERSION>` is the package version the updater compares; About shows the
@@ -127,7 +126,7 @@ make accept                    # accept intended changes; reuse complete matchin
   `build.py --dev` alone creates no receipt; use `make dev` to install.
 - `--pack-only` rejects stale trees. `--no-cache` supports cold-build comparisons.
 
-Direct builds:
+Build and verify:
 
 ```sh
 uv run python -I tools/build.py
@@ -143,8 +142,7 @@ Shanling's official V2.3 ([version](modules/version.md)).
 
 After the integration commit and a matching `make check`, `make publish NOTES=<file>` uploads the
 golden release package (as `update.bin`, with `SHA256SUMS`) to a draft GitHub release named
-`VERSION` (`--target HEAD`) and compares the downloaded assets. The notes come from the `NOTES`
-file, never the commit message.
+`VERSION` (`--target HEAD`) and compares the downloaded assets. `NOTES` supplies the notes, not the commit message.
 
 - No tag is created or pushed: GitHub tags `VERSION` at HEAD on publish.
 - A refresh keeps the draft's notes unless `NOTES` is given.
