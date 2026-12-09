@@ -853,6 +853,14 @@ def run(ctx):
     expect(roughness(got) * 4 < roughness(raw), f'the noise behind the pill is smoothed ({roughness(raw):.0f} -> {roughness(got):.0f} per pixel)')
     print(f'  minibar blur: {n} instructions for one {MW}x{MH} pill (about {n / 1.2e9 * 1e3 / 0.8:.2f} ms at 1.2 GHz, IPC 0.8)')
     expect(n < 700000, f'one full-pill blur is {n} instructions (< 700k: well under a millisecond on the 1.2 GHz core)')
+    matte = shown_bar(surface=None)
+    em, fm, raw_m = blur_world(matte)
+    expect(not any(cb == PSYMS['mb_on_before_paint'] for cb, _ in matte.bound.values()),
+           'a new Matte menu does not register a backdrop-blur callback')
+    matte_cost = paint_before(matte, em)
+    expect(readfb(matte, fm, len(raw_m)) == raw_m and matte_cost < 1000,
+           'even a retained blur callback does not change a Matte framebuffer')
+    print(f'  backdrop only: Frosted {n:,} instructions and {4 * O["MB_HW"] * O["MB_HH"]:,} bytes of plane; Matte no callback or plane (inactive-handler probe {matte_cost} instructions)')
     # the second frame of a still picture: the same function on already blurred pixels runs and changes nothing structural
     n2 = paint_before(m, e)
     expect(abs(n2 - n) < 2000 and 'mclGetPlayStatus' not in m.names(), 'every frame costs the same: no allocation, no stock call')

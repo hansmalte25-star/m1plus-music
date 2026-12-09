@@ -39,7 +39,8 @@ PRESS_SURFACES = {ROLE_PRESS_ROW: (0, 0, 0), ROLE_PRESS_PILL: PILL, ROLE_PRESS_Q
 KEEP = ('tape_', 'ipod_', 'np_shadow', 'lk_card', 'dm_disc', 'pod_sw')
 # Images of ours that are plates, cards and gradients rather than glyphs, flipped whole (every neutral pixel): the Settings cards, the bottom sheets, the mini player's glass pane, and the
 # black fades over a page (the navbar's, the tint under Now Playing / the album page, the lyrics scrim), which become paper fades.
-WHOLE = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade', 'np_tint', 'np_scrim', 'ah_tint')
+WHOLE = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade', 'np_tint', 'np_scrim', 'ah_tint',
+         'mb_matte', 'matte_sheet', 'vs_matte')
 # The fades over a cover-tinted page (Now Playing, the album page): they stay black on the Tinted background, as the pages' cover tones do. The other WHOLE images are surfaces the Tinted background tints.
 COVER_FADES = ('np_tint', 'np_scrim', 'ah_tint')
 TINT_SURFACE = tuple(n for n in WHOLE if n not in COVER_FADES)
@@ -174,6 +175,13 @@ def map_colour(c, bg='black', ac='neutral', cover=False):
     r = role(c, ac, bg)
     if r is not None: return r
     return flip(c) if bg == 'light' else wash(c, ac) if bg == 'tinted' and not cover else c
+
+
+def matte_progress_ink(bg, ac):
+    """Keep the selected hue readable against the light Matte plate."""
+    if bg == 'light' and ac != 'neutral':
+        return mix_pct((0, 0, 0), ACCENT_RGB[ac], 55) + (255,)
+    return map_colour(tuple(ROLE_PROGRESS.to_bytes(3, 'big')) + (255,), bg, ac)
 
 
 def plain(name):

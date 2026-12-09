@@ -617,16 +617,22 @@ static void lk_blur_setup(void) {
 void lockscreen_surface_refresh(void) {
     int want;
     if (!lk.win || !lk.mini || !lk.card) return;
-    want = pal_matte() ? 2 : 1;
+    want = pal_matte() ? (pal_light() ? 3 : 2) : 1;
     if (lk.surface == want) return;
-    if (want == 2) {
+    if (want >= 2) {
         mb_blur_free(&lk.bl);
         pal_surface_style(lk.card, "mb_matte", "mb_matte");
     } else {
         if (lk.surface) pal_surface_style(lk.card, "mb_glass", "mb_glass");
         lk_blur_setup();
     }
-    if (lk.surface || want == 2) widget_invalidate_force(lk.card, (void *)0);
+    /* The wallpaper window is exempt from automatic text flipping. Match
+     * the mini-card's light plate explicitly, without relighting the clock. */
+    if (want == 3 || lk.surface == 3) {
+        lk_str(lk.title, "text_color", want == 3 ? "#161616" : "#FFFFFF");
+        lk_str(lk.artist, "text_color", want == 3 ? "#424247" : LK_ARTIST_RGB);
+    }
+    if (lk.surface || want >= 2) widget_invalidate_force(lk.card, (void *)0);
     lk.surface = want;
 }
 

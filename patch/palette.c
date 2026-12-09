@@ -237,7 +237,10 @@ static void pal_apply(void) {
 
 static int pal_tick(const void *timer) {
     (void)timer;
-    if (pal_refresh()) pal_apply();
+    if (pal_refresh()) {
+        pal_apply();
+        pal_surface_windows();
+    }
     return pal.mode || pal.acc ? RET_REPEAT : RET_OK; /* RET_OK ends it: both settings went back to Off / Neutral */
 }
 
@@ -298,6 +301,12 @@ int pal_accent_set(int index) {
 }
 
 unsigned pal_fill(void) { return pal_accent_color(pal_accent()); }
+
+unsigned pal_matte_progress(void) {
+    int accent = pal_accent();
+    if (accent && pal_light()) return 0xff000000u | pal_mix(0, pal_accent_color(accent), 55);
+    return pal_map(ROLE_PROGRESS_RGBA);
+}
 
 unsigned ui_ink(unsigned c) { return pal_active() && c >> 24 ? pal_map(c) : c; }
 
@@ -688,9 +697,7 @@ int m1plus_image_add(void *manager, const char *name, void *bitmap) {
     return stock_image_add_trampoline(manager, name, bitmap);
 }
 
-/* Independent of the existing background and accent settings. Keep the
- * legacy surfaces for Light/Tinted and recovery modes until those variants
- * have their own contrast-verified Matte assets. */
+/* Independent of the background and accent settings; recovery keeps the legacy surface. */
 #define SURFACE_FILE "/mnt/data/m1plus/appearance-surface"
 static struct {
     int loaded, saved;
@@ -727,7 +734,7 @@ void pal_surface_reload(void) {
     if (pal_surface_saved() != old) pal_surface_windows();
 }
 
-int pal_matte(void) { return !home_off() && access(BAD_NOTE, F_OK) != 0 && pal_bg_mode() == 0 && !pal_surface_saved(); }
+int pal_matte(void) { return !home_off() && access(BAD_NOTE, F_OK) != 0 && !pal_surface_saved(); }
 
 void pal_surface_style(void *card, const char *normal, const char *pressed) {
     static const char *const keys[] = {"style:normal:bg_image",  "style:pressed:bg_image", "style:over:bg_image",

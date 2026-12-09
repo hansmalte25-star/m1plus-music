@@ -612,6 +612,12 @@ def surface_picker_tests(ctx):
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.APPEARANCE_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=6000000)
         expect([c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value0']] == [want], 'Appearance reflects the saved Theme')
+    for mode, bg in ((0, 'black'), (1, 'tinted'), (2, 'light')):
+        for i, ac in enumerate(L.ACCENTS):
+            m = LM(b'%d\n' % mode, acc=b'%d\n' % i)
+            expect(m.call(PSYMS['pal_matte'], count=30000) == 1, f'Matte stays selected in {bg}/{ac}')
+            expect(m.call(PSYMS['pal_matte_progress'], count=30000) == word(L.matte_progress_ink(bg, ac)),
+                   f'the compiled Matte progress ink matches the contrast model in {bg}/{ac}')
 
 
 def rgba(rgb, a=255):
@@ -1038,7 +1044,10 @@ def tinted_tests(ctx):
     d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
     names = sorted(f[:-4] for f in os.listdir(d) if f.endswith('.png'))
     surf = [n for n in names if n.startswith(L.TINT_SURFACE)]
-    expect(L.TINT_SURFACE == ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade') and len(surf) >= 8 and not [n for n in surf if n.startswith(L.KEEP)], f'{len(surf)} surface images in the tree, none in KEEP')
+    from matte_assets import asset_names
+    expected_prefixes = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade', 'mb_matte', 'matte_sheet', 'vs_matte')
+    expect(L.TINT_SURFACE == expected_prefixes and set(asset_names()) <= set(surf) and not [n for n in surf if n.startswith(L.KEEP)],
+           f'{len(surf)} tinted surfaces include all 17 Matte assets and no KEEP images')
     stock_h = open(os.path.join(BUILD, 'stock.h')).read()
     line = next((l for l in stock_h.splitlines() if l.startswith('#define TINT_SURFACE ')), '')
     expect(line == '#define TINT_SURFACE "' + ''.join(n + '\\0' for n in L.TINT_SURFACE) + '"', 'TINT_SURFACE in the generated header is the model\'s list')

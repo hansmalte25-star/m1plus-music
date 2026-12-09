@@ -293,7 +293,7 @@ static int mb_on_paint(void *ctx, void *e) {
     if (!canvas || !mb.win || !mb.shown) return RET_OK;
     mb_art_paint(&mb.art, canvas);
     if (mb.surface == 2 && !mb.radio && mb.progress_px > 0) {
-        ui_fill_color(canvas, ROLE_PROGRESS_RGBA);
+        canvas_set_fill_color(canvas, pal_matte_progress());
         canvas_fill_rect(canvas, MB_TEXT_X, MB_H - 5, mb.progress_px, 2);
     }
     return RET_OK;

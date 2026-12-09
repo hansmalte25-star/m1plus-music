@@ -34,6 +34,7 @@ int pal_accent_saved(void);
 int pal_accent_set(int index);
 unsigned pal_accent_color(int index);
 unsigned pal_fill(void);
+unsigned pal_matte_progress(void); /* accent ink readable on the Matte mini-player's light plate */
 
 /* A colour (color_t: bytes r, g, b, a) as the payload draws it: flipped in Light Mode when neutral, else as it is. A clear colour (alpha 0) stays clear. */
 unsigned ui_ink(unsigned c);
@@ -60,7 +61,7 @@ void pal_bar_follow(void *bar);
 #define ui_fill_color(canvas, c) canvas_set_fill_color(canvas, ui_ink(c))
 
 /* Saved surface: 0 Matte, 1 Frosted. Cached after first read; setters persist before publishing.
- * Effective Matte is limited to Black, with the boot guard and kill switch absent. Call pal_matte
+ * Matte is independent of the background, with the boot guard and kill switch absent. Call pal_matte
  * at window/layout events, never in a paint or audio callback. */
 int pal_surface_saved(void);
 int pal_surface_set(int mode);

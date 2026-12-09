@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import matte_assets as m
+import palette
 
 
 def luminance(rgb):
@@ -40,6 +41,18 @@ def main():
         for ink in (m.PRIMARY, m.SECONDARY, m.ACCENT, m.DESTRUCTIVE):
             assert contrast(ink, surface) >= 4.5, (ink, surface)
     assert contrast(m.BACKGROUND, m.ACCENT) >= 4.5
+    for name in ('mb_matte', 'mb_matte_down', 'matte_sheet1', 'vs_matte1'):
+        im = images[name]
+        center = (im.width // 2, im.height // 2)
+        for bg in ('black', 'tinted', 'light'):
+            for ac in palette.ACCENTS:
+                mapped = palette.render_image(name, im, bg, ac)
+                plate = mapped.getpixel(center)
+                assert plate[3] == 255 and mapped.getchannel('A').tobytes() == im.getchannel('A').tobytes()
+                inks = ((22, 22, 22), (66, 66, 71)) if bg == 'light' else (m.PRIMARY, m.SECONDARY)
+                assert all(contrast(ink, plate[:3]) >= 4.5 for ink in inks), (name, bg, ac, plate)
+                progress = palette.matte_progress_ink(bg, ac)
+                assert contrast(progress[:3], plate[:3]) >= 3, (name, bg, ac, progress, plate)
     print("PASS: 17 Matte assets, geometry, opacity and palette contrast")
 
 
