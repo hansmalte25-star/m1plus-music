@@ -20,6 +20,8 @@ make doctor
 - Update `pyproject.toml` and `uv.lock` together (`uv sync --locked`).
 - Use Homebrew LLVM/LLD (Apple clang lacks MIPS support); override with `LLVM_BIN` / `LLD_BIN`.
 - Keep `-I` on Python tools. Never execute code from extracted firmware or a reference clone.
+- Use a SquashFS build that preserves nested pseudo-file metadata. On Linux, 4.7.5 passes
+  the doctor probe; 4.6.1 ignored child modes and ownership during packaging.
 - `make doctor` checks pinned inputs, native tools and Unicorn MIPS execution. SIGILL can mean a
   sandbox forbids native JIT; use an environment that permits it.
 

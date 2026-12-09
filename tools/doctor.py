@@ -18,6 +18,23 @@ def emulator():
     print('Unicorn MIPS execution: OK')
 
 
+def squashfs_metadata(directory):
+    """Exercise the nested M records used by fwtool before the full test run."""
+    root = directory / 'files'
+    (root / 'nested').mkdir(parents=True)
+    (root / 'nested' / 'file').write_bytes(b'check')
+    pseudo = directory / 'metadata'
+    pseudo.write_text('nested M 1000 755 0 0\nnested/file M 1000 640 33 33\n')
+    image = directory / 'probe.sqfs'
+    subprocess.run(['mksquashfs', str(root), str(image), '-noappend', '-no-xattrs', '-no-progress',
+                    '-all-root', '-pseudo-override', '-comp', 'lzo', '-pf', str(pseudo)],
+                   capture_output=True, check=True, timeout=15)
+    listing = subprocess.run(['unsquashfs', '-lln', '-d', '', str(image)], capture_output=True,
+                             text=True, check=True, timeout=10)
+    return any(fields[:2] == ['-rw-r-----', '33/33'] and fields[-1] == '/nested/file'
+               for fields in (line.split() for line in listing.stdout.splitlines()))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--emulator', action='store_true', help=argparse.SUPPRESS)
@@ -48,6 +65,8 @@ def main():
         check('clang MIPS target', targets.returncode == 0 and 'mipsel' in targets.stdout)
         help_ = subprocess.run(['mksquashfs', '-help-all'], capture_output=True, text=True, timeout=10)
         check('mksquashfs tailends', '-tailends' in help_.stdout + help_.stderr)
+        with tempfile.TemporaryDirectory() as td:
+            check('SquashFS nested stock permissions', squashfs_metadata(Path(td)))
     except (OSError, subprocess.SubprocessError) as exc: check('native build tools', False, str(exc))
     with tempfile.TemporaryDirectory() as td:
         rc, log = workflow.run_logged([sys.executable, '-I', __file__, '--emulator'], Path(td) / 'emulator.log', 15)
