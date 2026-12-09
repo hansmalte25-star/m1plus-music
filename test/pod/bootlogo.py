@@ -56,7 +56,7 @@ def run(ctx):
                 if ffdir and n == 'ffmpeg': continue
                 p = os.path.join(dirs['bin'], n); open(p, 'w').write('#!/bin/sh\n' + body); os.chmod(p, 0o755)
             s = text[:text.index('case "$1"')] + 'jpeg_display\ncard_import\n'
-            for a, b in (('/mnt/data', dirs['data']), ('/mnt/mmc', dirs['mmc']), ('/tmp/', dirs['tmp'] + '/'),
+            for a, b in (('/tmp/', dirs['tmp'] + '/'), ('/mnt/data', dirs['data']), ('/mnt/mmc', dirs['mmc']),
                          ('/dev/fb0', os.path.join(dirs['dev'], 'fb0')), ('/proc/mounts', os.path.join(t, 'mounts')), ('-ge 300', f'-ge {wait}')):
                 s = s.replace(a, b)
             path = os.path.join(t, 'S11'); open(path, 'w').write(s)
