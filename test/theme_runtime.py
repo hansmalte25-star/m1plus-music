@@ -135,7 +135,22 @@ static void file(const char *p,const char *text) {
 static void style_is(struct card *c,const char *normal,const char *pressed) {
     for(int i=0;i<6;i++)assert(!strcmp(c->images[i],i==1?pressed:normal));
 }
-int main(void) {
+int main(int argc, char **argv) {
+    if(argc==3) {
+        int wanted=argv[2][0]-'0';
+        if(!strcmp(argv[1],"save")) {
+            assert(pal_surface_set(wanted)==wanted);
+        } else {
+            assert(!strcmp(argv[1],"read")&&reads==0);
+            assert(pal_surface_saved()==wanted&&reads==1);
+            for(int mode=0;mode<4;mode++) {
+                pal.mode=mode;
+                assert(pal_matte()==!wanted);
+            }
+            assert(reads==1&&allocs==0&&frees==0);
+        }
+        return 0;
+    }
     struct card a={0},b={0},menu={0},title={0},artist={0};
     vs_t v={5,&menu};
     assert(pal_surface_saved()==0 && reads==1);
@@ -204,6 +219,11 @@ int main(void) {
         cfile.write_text(src)
         subprocess.run([os.environ.get('CC','cc'), '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined', str(cfile), '-o', str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
+        for value in ('1', '0'):
+            subprocess.run([str(exe), 'save', value], check=True)
+            subprocess.run([str(exe), 'read', value], check=True)
+        print("PASS: Frosted and Matte survive independent process restarts in all background modes "
+              "(host, not a physical reboot)")
 
 
 if __name__ == '__main__':
