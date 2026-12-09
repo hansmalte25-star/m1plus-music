@@ -107,7 +107,7 @@ static int widget_invalidate_force(void *w,void *r) {(void)w;(void)r;invalidatio
 static int widget_on(void *w,int event,int (*fn)(void*,void*),void *ctx) {
     (void)w;(void)event;(void)fn;(void)ctx;bindings++;return !fail_registration;
 }
-static struct {void *win,*card,*play,*pause,*next,*sv; int surface,blur_bound;mb_blur_t bl;} mb;
+static struct {void *win,*card,*play,*pause,*next,*sv; int surface,blur_bound,progress_px;mb_blur_t bl;} mb;
 static struct {void *win,*card,*play,*next;int mini,surface,blur_bound;mb_blur_t bl;} lk;
 static int mb_on_before_paint(void *a,void *b) {(void)a;(void)b;return 0;}
 static int mb_on_scroll(void *a,void *b) {(void)a;(void)b;return 0;}
