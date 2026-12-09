@@ -1057,6 +1057,8 @@ def tinted_tests(ctx):
     expect('nb_fade' in changed and 'pod_cd_mid' in changed, 'the model really changes the card pieces and the fade')
     worst = max(costs, key=costs.get)
     expect(costs[worst] < 20000000, f'the dearest surface ({worst}) costs {costs[worst]:,} instructions once, when it is decoded')
+    matte_worst = max(asset_names(), key=costs.get)
+    expect(costs[matte_worst] < 12000000, f'opaque Matte plates reuse the mapped fill: {matte_worst} costs {costs[matte_worst]:,} instructions at decode')
     print('  tinted surface image cost, instructions: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(costs.items(), key=lambda kv: -kv[1])))
     # untouched: cover fades, other images, covers, KEEP
     m = LM(b'1\n', acc=b'4\n')
@@ -1065,6 +1067,10 @@ def tinted_tests(ctx):
         expect(m.image(nm, 4, 4, dark) == dark, f'{nm}: untouched by the Tinted background')
     got = m.image('pod_cd_mid', 4, 4, dark)
     expect(got[:3] == [tuple(L.wash(p, 'teal')) for p in dark[:3]] and got[3] == (255, 255, 255, 255) and [p[3] for p in got] == [p[3] for p in dark], 'a card piece: dark neutral pixels tinted, white and every alpha as they were')
+    mixed = list(dark)
+    mixed[10] = mixed[0] = (38, 42, 49, 255)
+    expect(m.image('matte_sheet1', 4, 4, mixed) == [tuple(L.wash(p, 'teal')) for p in mixed],
+           'the cached Matte fill leaves other colors and edge alpha on the general tint path')
     pr = m.image('pod_cd_mid_down', 4, 4, dark)
     expect({p[:3] for p in pr} == {L.card_press('teal', 'tinted')}, 'the pressed card piece is the tinted card, tinted by the pressed role')
     half = [(0x1c, 0x1c, 0x1c, 128)] * 16

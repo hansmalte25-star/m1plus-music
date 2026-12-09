@@ -628,9 +628,9 @@ static void accent_image(int kind, void *bitmap, unsigned acc) {
 
 /* The Tinted background's surfaces (TINT_SURFACE: the settings cards, the sheets, the mini player's glass, the navbar's fade): every opaque-enough dark neutral pixel takes ACC_WASH percent
  * of the accent (tools/palette.py wash_pixel); light pixels, hues and alpha stay. Premultiplied pixels are converted to straight and back. */
-static void tint_image(void *bitmap, unsigned acc) {
+static void tint_image(void *bitmap, unsigned acc, int flat) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    unsigned format, stride, y, x, i, a, v[3], w4, h4, hi, lo;
+    unsigned format, stride, y, x, i, a, v[3], w4, h4, hi, lo, from = 0, to = 0;
     int premul;
     unsigned char *px, *p;
     const unsigned char *o;
@@ -643,10 +643,25 @@ static void tint_image(void *bitmap, unsigned acc) {
     px = bitmap_lock_buffer_for_write(bitmap);
     if (!px) return;
     o = at[format];
+    if (flat) {
+        /* Matte PNGs have one solid fill and antialiased corners. Map the
+         * opaque colour once at decode; other pixels still use the full rule. */
+        p = px + (h4 / 2) * stride + (w4 / 2) * 4;
+        flat = p[o[3]] == 255;
+        from = p[o[0]] | (unsigned)p[o[1]] << 8 | (unsigned)p[o[2]] << 16 | 0xff000000u;
+        to = pal_wash(from, acc);
+    }
     for (y = 0; y < h4; ++y)
         for (p = px + y * stride, x = 0; x < w4; ++x, p += 4) {
             a = p[o[3]];
             if (!a) continue;
+            if (flat && a == 255 && p[o[0]] == (from & 255) && p[o[1]] == (from >> 8 & 255) &&
+                p[o[2]] == (from >> 16 & 255)) {
+                p[o[0]] = (unsigned char)to;
+                p[o[1]] = (unsigned char)(to >> 8);
+                p[o[2]] = (unsigned char)(to >> 16);
+                continue;
+            }
             hi = 0, lo = 255;
             for (i = 0; i < 3; ++i) {
                 v[i] = p[o[i]];
@@ -689,7 +704,7 @@ static void pal_image(const char *name, void *bitmap) {
     else if (pal_light())
         light_image(name, bitmap);
     else if (pal.tint_on && has_prefix(name, surface_names) && !has_slash_colon(name))
-        tint_image(bitmap, acc);
+        tint_image(bitmap, acc, has_prefix(name, "mb_matte\0matte_sheet\0vs_matte\0"));
 }
 
 int m1plus_image_add(void *manager, const char *name, void *bitmap) {
