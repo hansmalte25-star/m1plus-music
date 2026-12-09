@@ -12,7 +12,7 @@ thread; one timer only while the delete key, an accent key or space is held.
 ## Layout
 
 A page of stock widgets: the plain navbar (Back = cancel, Now Playing; a name entry, `KB_DONE`, has no Now Playing), a search field and a 180 px
-pad at the bottom of the 450 px window, `#1C1C1E`. White and grey only, no accent.
+pad at the bottom of the 450 px window, `#1C1C1E`. Neutral keys; active Shift follows the chosen accent.
 
 - **Pad:** four rows at a 44 px pitch, keys 36 px high. Char keys 29 px wide with 3 px gaps, ten
   across; rows of nine and seven are centred. Third row: shift (40) left, delete (40) right. Bottom
@@ -22,10 +22,11 @@ pad at the bottom of the 450 px window, `#1C1C1E`. White and grey only, no accen
   `kb_go`, `kb_lang`.
 - **Pages:** lowercase, uppercase, **123** (digits, `- / : ; ( ) $ & @ "`, `. , ? ! '`) and **#+=**
   (`[ ] { } # % ^ * + =`, `_ \ | ~ < > € £ ¥ \``). Every printable ASCII character is typeable.
-- **Shift** is one-shot: an empty field starts on capitals, the first letter returns to lowercase, an
-  emptied field turns it on again. No caps lock. ABC from a symbol page returns to capitals for an
-  empty field, lowercase otherwise. Space is ignored at the start and after a space
-  (except in a password field or with `KB_LITERAL`).
+- **Shift** starts off in all text fields. One tap uppercases the next letter; two taps 80–320 ms
+  apart lock capitals and underline the accent-coloured Shift key. Tap Shift again to unlock.
+  Caps Lock survives a trip to the symbol pages but clears when hiding the pad or changing fields
+  or languages. Pinyin retains its lowercase composer and separator. Space is ignored at the
+  start and after a space (except in a password field or with `KB_LITERAL`).
 - **Pop-up:** while a char key is down, `kb_stem` and `kb_pop` (46x50, `#6E6E73`) show the letter.
   Both are window children after the pad (it would clip them) and insensitive for life; only
   visibility changes. A key types when the finger lifts on it.
@@ -275,7 +276,7 @@ void keyboard_unpark(void);          /* put it back once no keyboard page is up 
 ### Password mode
 
 `KB_PASSWORD` (Wi-Fi password, [wifi](wifi.md)): one letter layer, English or French when English is off
-(no language key, no strip, no engine); the letter page starts lowercase and an emptied field never turns capitals on;
+(no language key, no strip, no engine); the letter page starts lowercase and uses the same Shift and Caps Lock as plain fields;
 space is typed anywhere; the text is returned untrimmed; no clear button (the page has an eye); at
 most `KB_PASS_MAX` 127 bytes. The field is masked by the keyboard (one `•` per character, caret
 measured on what is shown), so the host renders nothing. `keyboard_set_go(key, 0)` dims the action
@@ -332,6 +333,6 @@ the page. Used by `se_read_hanzi` ([search](search.md)).
 
 ## Limits
 
-- No caps lock, no number-row variant (rejected), no accents on the Chinese layer or the symbol pages, no fullwidth punctuation on the Chinese layer, no Korean or Japanese
+- No number-row variant (rejected), no accents on the Chinese layer or the symbol pages, no fullwidth punctuation on the Chinese layer, no Korean or Japanese
   layers.
 - Stock's T9 popups in other stock windows are unchanged.

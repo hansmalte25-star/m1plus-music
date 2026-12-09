@@ -9,7 +9,7 @@ which test/pod/keyboard.py holds the payload to), the text and caret as patch/ke
 Panels (the second block: Settings > General > Keyboards with Chinese (Pinyin) on): the language key on the English layer, the Chinese layer typing nihao (with a candidate held), after a commit with the predictions,
 a long sentence with its first word taken, the row scrolled, the 123 page with the key, Settings and its Keyboards page. The candidate lists are the real engine's answers (test/pod/pinyin.py).
 Stock ui/user_keyboard.bin's letter page at the tree's own positions (its pages are laid out 640 px wide in a 320 px popup; drawn clipped, as an unscaled AWTK would
-show it), then the empty field (shift on), typing with a key held, the 123 page, the #+= page, a long text, and the results after Search with the keyboard gone.
+show it), then the empty field (Shift off), typing with a key held, the 123 page, the #+= page, a long text, and the results after Search with the keyboard gone.
 """
 import argparse, os, sys
 from PIL import Image, ImageDraw
@@ -62,7 +62,7 @@ def keys_of(pg, page, lang=False, zh=False, go=None, fr=False, tag=None):
     return out
 
 
-def keyboard(pg, im, page, held=None, lang=False, zh=False, go=None, fr=False, tag=None, acc=None, trackpad=False):
+def keyboard(pg, im, page, held=None, lang=False, zh=False, go=None, fr=False, tag=None, acc=None, trackpad=False, caps=False, accent=None):
     s = pg.s
     keys = keys_of(pg, page, lang, zh, go, fr, tag)
     top = BAR + pg.pad.y
@@ -70,7 +70,7 @@ def keyboard(pg, im, page, held=None, lang=False, zh=False, go=None, fr=False, t
         d.rectangle(k(0, top, W, H), fill=pg.fill('kb_pad') + (255,))
         for name, lab, x, y, w, kind in keys:
             node = pg.root.find(name)
-            d.rounded_rectangle(k(x, BAR + y, x + w, BAR + y + PK.KB_KH), radius=int(node.get('style:normal:round_radius')) * SS, fill=pg.fill(name) + (255,))
+            d.rounded_rectangle(k(x, BAR + y, x + w, BAR + y + PK.KB_KH), radius=int(node.get('style:normal:round_radius')) * SS, fill=(accent if name == 'kb_shifton' and accent else pg.fill(name)) + (255,))
     im.alpha_composite(layer(paint))
     for name, lab, x, y, w, kind in keys:
         node = pg.root.find(name)
@@ -82,6 +82,11 @@ def keyboard(pg, im, page, held=None, lang=False, zh=False, go=None, fr=False, t
             px = int(node.get('style:normal:font_size'))
             ink = rgb(PK.KB_DIM if go and go[1] and name == 'kb_go' else node.get('style:normal:text_color'))   # (go = (label, dimmed): the password page's Join)
             s.text(im, x + w / 2, cy - (1 if len(lab) == 1 and lab.islower() else 0), lab, px, ink, 'm')
+    if caps and page == 'ABC':
+        line = pg.root.find('kb_caps_line')
+        y = top + line.y
+        ImageDraw.Draw(im).rounded_rectangle((line.x, y, line.x + line.w - 1, y + line.h - 1),
+                                             radius=1, fill=pg.fill('kb_caps_line'))
     if held and acc is not None:   # the long-press accent strip in place of the balloon: variants in slot order (reversed on a right-side key), the selected one on a darker pill
         name, lab, x, y, w, _ = next(kk for kk in keys if kk[1] == held and kk[0].startswith('kb_k'))
         v = PK.accents(held); n = len(v)
@@ -147,7 +152,7 @@ def strip_bar(s, pg, im, pinyin, cands, hot=None, sx=0):
     im.alpha_composite(tmp)
 
 
-def screen(s, pg, text, page=None, held=None, hint='Shows, e.g. All-In', title='Search', lang=False, zh=False, strip=None, fr=False, tag=None, acc=None, name=False):
+def screen(s, pg, text, page=None, held=None, hint='Shows, e.g. All-In', title='Search', lang=False, zh=False, strip=None, fr=False, tag=None, acc=None, name=False, caps=False, accent=None):
     """Status bar, the navbar (Back chevron, title), the field and, when page is given, the pad (lang: with the language key, zh: the Chinese layer; strip: (pinyin, candidates) above the pad).
     name: a name entry (KB_DONE), the field on the card's one row as patch/keyboard.c kb_name_row places it, no capsule or magnifier."""
     im = Image.new('RGBA', (W, H), (0, 0, 0, 255))
@@ -179,7 +184,7 @@ def screen(s, pg, text, page=None, held=None, hint='Shows, e.g. All-In', title='
     if page:
         car = pg.root.find('kb_caret')
         ImageDraw.Draw(im).rectangle((cx, BAR + fy + car.y, cx + car.w - 1, BAR + fy + car.y + car.h - 1), fill=rgb(car.get('style:normal:bg_color')))
-        keyboard(pg, im, page, held, lang, zh, fr=fr, tag=tag, acc=acc, go=('Done', False) if name else None)
+        keyboard(pg, im, page, held, lang, zh, fr=fr, tag=tag, acc=acc, go=('Done', False) if name else None, caps=caps, accent=accent)
         if strip: strip_bar(s, pg, im, *strip)
     return im
 
@@ -362,16 +367,17 @@ def main():
     after_nihao = ['啊', '吗', '像', '的', '了', '好', '多', '久', '吧', '看']
     rest = ['喜欢听博客', '喜欢', '喜欢听', '系', '西', '洗', '戏', '喜', '係', '细', '吸', '希']
     panels = [('Stock T9 (tree as laid out)', stock_t9(s, pg, '')),
-              ('Name entry (KB_DONE): Rename Playlist, empty', screen(s, pg, '', 'ABC', hint='Enter a playlist name', title='Rename Playlist', name=True)),
+              ('Name entry (KB_DONE): Rename Playlist, empty', screen(s, pg, '', 'abc', hint='Enter a playlist name', title='Rename Playlist', name=True)),
               ('Name entry (KB_DONE): a name typed', screen(s, pg, 'Road Trip', 'abc', title='Rename Playlist', name=True)),
-              ('Empty field, shift on', screen(s, pg, '', 'ABC')),
+              ('Empty field, Shift off', screen(s, pg, '', 'abc')),
+              ('Caps Lock, Teal accent', screen(s, pg, 'ABC', 'ABC', caps=True, accent=rgb('#40C8E0'))),
               ('Typing, "n" held', screen(s, pg, 'all i', 'abc', held='n')),
               ('123 page', screen(s, pg, 'all in', '123')),
               ('#+= page', screen(s, pg, 'all in', '#+=')),
               ('A long text: its end', screen(s, pg, long_text, 'abc')),
               ('After Search', results_page(s, pg, 'all in')),
-              ('Chinese on: English layer with the language key', screen(s, pg, '', 'ABC', lang=True)),
-              ('French on: English layer, the key reads FR', screen(s, pg, '', 'ABC', lang=True, tag=PK.FR_TAG)),
+              ('Chinese on: English layer with the language key', screen(s, pg, '', 'abc', lang=True)),
+              ('French on: English layer, the key reads FR', screen(s, pg, '', 'abc', lang=True, tag=PK.FR_TAG)),
               ('French layer: AZERTY capitals', screen(s, pg, '', 'ABC', lang=True, fr=True, tag='EN')),
               ('French layer: typing, "e" held', screen(s, pg, 'bonjour', 'abc', held='e', lang=True, fr=True, tag='EN')),
               ('French layer: "e" held 500 ms, second variant under the finger', screen(s, pg, 'bonjour', 'abc', held='e', lang=True, fr=True, tag='EN', acc=1)),

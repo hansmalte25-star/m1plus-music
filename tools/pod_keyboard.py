@@ -19,11 +19,10 @@ KB_LANG_W = 40                               # the language key of row four (onl
 KB_KEYS = 26                                 # char key widgets (the letter pages need 26: 10 + 9 + 7)
 KB_MAX = 63                                  # bytes of text
 
-# Colours: white and grey only, no accent anywhere.
+# Neutral keys; pod_ui uses the palette fill role for active Shift.
 from pod_roles import INK_RGB, PLACEHOLDER_RGB, SURFACE_RGB
 KB_BG, KB_KEY, KB_KEY_DOWN = SURFACE_RGB, '#4A4A4E', '#6E6E73'
 KB_FN, KB_FN_DOWN = '#2E2E32', '#4A4A4E'
-KB_ON, KB_ON_DOWN = '#E5E5EA', '#C7C7CC'     # shift while it is on: a light key with a dark arrow
 KB_POP = '#6E6E73'
 KB_INK, KB_DARK_INK, KB_GREY = INK_RGB, SURFACE_RGB, PLACEHOLDER_RGB
 KB_DIM = '#6E6E73'   # the action key's text while it is dimmed (the "disable" style: the Wi-Fi password page's Join before the password is valid)

@@ -1932,7 +1932,7 @@
 #define ROLE_PRESS_ROW 0x333334
 #define ROLE_PROGRESS 0xfffffe
 #define ROLE_PROGRESS_RGBA 0xfffeffffu /* native word for payload drawing */
-#define ROLE_FILL 0xebebec /* the own progress fills (Home cache pill, Podcasts refresh and Software Update dialogs; tools/pod_ui.py PD_FILL_RGB): #EBEBEB one blue level up, the accent maps it */
+#define ROLE_FILL 0xebebec /* the own progress fills (Home cache pill, Podcasts refresh and Software Update dialogs) and active Shift (tools/pod_ui.py PD_FILL_RGB): #EBEBEB one blue level up, the accent maps it */
 #define ROLE_SHEET_PRESS 0xfffffd /* a pressed row of a bottom sheet / floating card (tools/pod_ui.py PL_PRESSED, #FFFFFD10): white at 6 % alpha over glass; an accent makes it the accent at ACC_SHEET_A */
 #define ACC_SHEET_A 56 /* alpha of that pressed row under an accent: ACC_TINT (22) percent of 255 */
 #define ROLE_PRESS_PILL 0x333335 /* the pressed Play / Shuffle pill (tools/pod_ui.py SG_PILL_PRESS_RGB; one blue level off #333333): mix(ACC_PILL, accent, ACC_TINT %) */

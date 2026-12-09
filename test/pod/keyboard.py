@@ -1,5 +1,5 @@
 """The on-screen keyboard (patch/keyboard.c, tools/pod_keyboard.py, tools/pod_ui.py build_keyboard_page, docs/modules/keyboard.md): the asset's geometry and colours against the
-design (180 px pad, 44 px pitch, 29 x 36 keys, 3 px gaps, rows centred, no accent colour), every page's widget moves in the payload against the same geometry, typing, shift,
+design (180 px pad, 44 px pitch, 29 x 36 keys, 3 px gaps, rows centred, Shift follows the accent), every page's widget moves in the payload against the same geometry, typing, shift,
 the 123 and #+= pages, delete and its repeat, the clear button, the caret by the measured width, a long text, the key pop-up (insensitive), Search and Back, the log of the touches,
 and the strings in every language. The compiled payload runs under Unicorn; the callbacks are stock functions the harness traps (atoi records its string, on_backtoplayer_onclick is
 recorded), the field's width is the stb model's (tools/awtk_text.py)."""
@@ -130,8 +130,10 @@ def press(m, name, t=1000):
 
 
 def typ(m, text):
-    """Tap the char key labelled c for each c of text (the current page; labels are looked up)."""
+    """Type the requested letters with explicit one-shot Shift if case needs changing."""
     for c in text:
+        if c not in keys(m) and c.isascii() and c.isalpha() and c.swapcase() in keys(m):
+            press(m, 'kb_shift' if c.isupper() else 'kb_shifton')
         k = keys(m).index(c)
         press(m, f'kb_k{k}')
 
@@ -189,11 +191,14 @@ def base_tests(ctx):
     expect(all(w.y + w.h <= 180 for w in pad.children) and 138 + 36 + 6 == 180, 'six pixels of padding under the last row')
     fills = {n: kids[n].get('style:normal:bg_color') for n in kids}
     expect(all(fills[f'kb_k{i}'] == '#4A4A4E' for i in range(26)) and fills['kb_space'] == '#4A4A4E', 'letter keys (and space) are #4A4A4E')
-    expect(all(fills[n] == '#2E2E32' for n in ('kb_shift', 'kb_sym', 'kb_del', 'kb_mode', 'kb_go')) and fills['kb_shifton'] == '#E5E5EA', 'function keys (shift, #+=, delete, 123 / ABC, Search) are #2E2E32; shift on is a light key')
-    expect(all(kids[n].get(f'style:{st}:round_radius') == '5' for n in kids for st in ('normal', 'pressed')), 'every key is rounded, 5 px')
+    expect(all(fills[n] == '#2E2E32' for n in ('kb_shift', 'kb_sym', 'kb_del', 'kb_mode', 'kb_go')) and fills['kb_shifton'] == '#EBEBEC', 'function keys (shift, #+=, delete, 123 / ABC, Search) are #2E2E32; shift on uses the shared accent role')
+    expect(all(kids[n].get(f'style:{st}:round_radius') == '5' for n in kids if kids[n].type == 'button' for st in ('normal', 'pressed')), 'every key is rounded, 5 px')
     expect(all(kids[n].get('style:normal:font_size') == '20' for n in [f'kb_k{i}' for i in range(26)]) and kids['kb_go'].get('tr_text') == 'Search' and kids['kb_space'].get('tr_text') == 'space', 'letters 20 px; Search and space are translated keys')
     expect([node(n).get('visible') for n in ('kb_shifton', 'kb_sym', 'kb_clear', 'kb_stem', 'kb_pop')] == ['false'] * 5 and all(node(n).get('sensitive') == 'false' for n in ('kb_shifton', 'kb_sym', 'kb_clear', 'kb_stem', 'kb_pop')),
            'what starts hidden is invisible and insensitive')
+    line = node('kb_caps_line')
+    expect((line.x, line.y, line.w, line.h) == (15, 121, 14, 2) and line.get('visible') == line.get('sensitive') == 'false',
+           'the 14x2 underline fits under the Shift arrow and starts invisible and insensitive')
     stem, pop, pop_l = node('kb_stem'), node('kb_pop'), node('kb_pop_l')
     expect((pop.w, pop.h) == (46, 50) and pop.get('style:normal:bg_color') == '#6E6E73' and pop.get('style:normal:round_radius') == '10' and stem.get('style:normal:bg_color') == '#6E6E73'
            and pop_l.get('style:normal:font_size') == '34' and pop_l.get('style:normal:text_color') == '#FFFFFF', 'the pop-up: a #6E6E73 balloon, 46 x 50, radius 10, the letter at 34 px')
@@ -227,13 +232,13 @@ def base_tests(ctx):
            and node('kb_mag').get('image') == 'qk_mag' and node('kb_clear').get('style:normal:icon') == 'qk_clear', 'the glyph images are in the tree and the widgets name them (not the stock kb_* names)')
     expect(len({w.name for w in t.walk() if w.name}) == len([w for w in t.walk() if w.name]), 'every widget name is unique')
 
-    # 2. Opening: the page, the field, shift on for the empty field
+    # 2. Opening: the page and the lowercase empty field
     m = keyboard_machine()
     expect(kopen(m, title='Search', ph='Shows') == 0 and ('window_open', 'm1plus_keyboard') in m.calls, 'keyboard_open opens ui/m1plus_keyboard')
     expect(said(m, 'label_title') == 'Search' and said(m, 'kb_hint') == 'Shows' and shown(m, 'kb_hint')[0] == 1, 'the title and the placeholder are set')
     expect(field(m) == '' and shown(m, 'kb_clear') == (0, 0) and caret_x(m) == 30, 'an empty field: no text, no clear button, the caret at the text start')
-    expect(keys(m)[:3] == ['Q', 'W', 'E'] and shown(m, 'kb_shifton') == (1, 1) and shown(m, 'kb_shift') == (0, 0) and said(m, 'kb_mode') == '123', 'an empty field starts on the uppercase page, shift on')
-    expect(not layout_ok(m, 'ABC') and not [c for c in m.calls if c[0] in ('widget_move', 'widget_resize') and c[1] in [m.widgets[f'kb_k{i}'] for i in range(26)]], 'the uppercase page keeps the lowercase geometry: no key moves')
+    expect(keys(m)[:3] == ['q', 'w', 'e'] and shown(m, 'kb_shifton') == (0, 0) and shown(m, 'kb_shift') == (1, 1) and said(m, 'kb_mode') == '123', 'an empty field starts lowercase, Shift off')
+    expect(not layout_ok(m, 'abc') and not [c for c in m.calls if c[0] in ('widget_move', 'widget_resize') and c[1] in [m.widgets[f'kb_k{i}'] for i in range(26)]], 'the lowercase page keeps the asset geometry: no key moves')
     m = keyboard_machine()
     kopen(m, ph=None)
     expect(said(m, 'label_title') is None and said(m, 'kb_hint') == '', 'no title: the page\'s own stays; no placeholder: an empty hint')
@@ -259,10 +264,10 @@ def base_tests(ctx):
     # 3. Every page's layout in the payload against the geometry
     m = opened()
     seq = []
-    for page, name in (('123', 'kb_mode'), ('#+=', 'kb_sym'), ('123', 'kb_sym'), ('ABC', 'kb_mode')):
+    for page, name in (('123', 'kb_mode'), ('#+=', 'kb_sym'), ('123', 'kb_sym'), ('abc', 'kb_mode')):
         press(m, name)
         seq.append((page, layout_ok(m, page)))
-    expect(all(not bad for _, bad in seq), f'123, #+=, 123 and back (an empty field: capitals): each page\'s keys sit where tools/pod_keyboard.py puts them ({[s for s in seq if s[1]][:1]})')
+    expect(all(not bad for _, bad in seq), f'123, #+=, 123 and back (an empty field: lowercase): each page\'s keys sit where tools/pod_keyboard.py puts them ({[s for s in seq if s[1]][:1]})')
     m = opened()
     press(m, 'kb_mode')
     expect(keys(m)[:10] == list('1234567890') and keys(m)[10:20] == list('-/:;()$&@"') and keys(m)[20:25] == list(".,?!'") and shown(m, 'kb_k25') == (0, 0), 'the 123 page: 1-0, - / : ; ( ) $ & @ ", then . , ? ! \' (25 keys)')
@@ -345,7 +350,7 @@ def base_tests(ctx):
     fn = next(c[1] for c in m.calls if c[0] == 'timer_add')
     for _ in range(12): r = m.call(fn, a0=0, count=4000000)
     expect(field(m) == '' and r == 0, 'a repeat that reaches the start of the text ends the timer')
-    expect(keys(m)[0] == 'Q' and shown(m, 'kb_shifton') == (1, 1) and shown(m, 'kb_hint')[0] == 1 and shown(m, 'kb_clear') == (0, 0) and caret_x(m) == 30, 'an emptied field: shift on again, the hint back, no clear button, the caret at the start')
+    expect(keys(m)[0] == 'q' and shown(m, 'kb_shifton') == (0, 0) and shown(m, 'kb_hint')[0] == 1 and shown(m, 'kb_clear') == (0, 0) and caret_x(m) == 30, 'an emptied field: Shift off, the hint back, no clear button, the caret at the start')
     ptr(m, 'kb_del', 'up', x, y)
     m = opened(initial='abc')
     x, y = centre(m, 'kb_del')
@@ -367,9 +372,9 @@ def base_tests(ctx):
     typ(m, 'H'); typ(m, 'i')
     expect(shown(m, 'kb_clear') == (1, 1), 'with text the clear button is shown and sensitive')
     run_evt(m, 'kb_clear', O['EVT_CLICK'])
-    expect(field(m) == '' and shown(m, 'kb_clear') == (0, 0) and shown(m, 'kb_hint')[0] == 1 and caret_x(m) == 30 and keys(m)[0] == 'Q', 'clear empties the field: no button, the hint, the caret at the start, shift on')
+    expect(field(m) == '' and shown(m, 'kb_clear') == (0, 0) and shown(m, 'kb_hint')[0] == 1 and caret_x(m) == 30 and keys(m)[0] == 'q', 'clear empties the field: no button, the hint, the caret at the start, Shift off')
     press(m, 'kb_mode'); typ(m, '7'); run_evt(m, 'kb_clear', O['EVT_CLICK'])
-    expect(field(m) == '' and keys(m)[0] == 'Q' and said(m, 'kb_mode') == '123' and not layout_ok(m, 'ABC'), 'clear on the 123 page goes back to the (uppercase) letters')
+    expect(field(m) == '' and keys(m)[0] == 'q' and said(m, 'kb_mode') == '123' and not layout_ok(m, 'abc'), 'clear on the 123 page goes back to lowercase letters')
 
     # 7. The caret follows the measured width
     m = opened()
@@ -482,7 +487,7 @@ def base_tests(ctx):
             if not t or (root.by_addr[t].flags & 9) != 9: return name
             w, name = t, root.by_addr[t].name
     m = opened()
-    for page, action in (('ABC', None), ('123', 'kb_mode'), ('#+=', 'kb_sym'), ('ABC', 'kb_mode')):
+    for page, action in (('ABC', 'kb_shift'), ('123', 'kb_mode'), ('#+=', 'kb_sym'), ('abc', 'kb_mode')):
         if action: press(m, action)
         root, bad = hit_tree(m), []
         for i, (c, x, y, w) in enumerate(PK.layout(page)['keys']):
@@ -553,7 +558,7 @@ def gap_tests(ctx):
     # 1. The model: the payload's nearest key against the model, over every page
     m = opened()
     res = []
-    for page, action in (('ABC', None), ('abc', 'kb_shifton'), ('123', 'kb_mode'), ('#+=', 'kb_sym')):
+    for page, action in (('ABC', 'kb_shift'), ('abc', 'kb_shifton'), ('123', 'kb_mode'), ('#+=', 'kb_sym')):
         if action: press(m, action)
         res.append((page, sweep(m, page)))
     for page, (bad, n, gaps) in res:
@@ -561,7 +566,7 @@ def gap_tests(ctx):
     expect(not [c for c in m.calls if c[0] == 'atoi'] and field(m) == '', 'aborted touches type nothing')
 
     # 2. The behaviour: a gap touch presses the nearest key at once and types it when the finger lifts
-    m = opened()
+    m = opened(); press(m, 'kb_shift')
     qx, qy = 31, WIN_Y + PAD_Y + 24                  # between Q and W, nearer Q
     ptr(m, 'kb_pad', 'down', qx, qy, 100)
     expect(said(m, 'kb_pop_l') == 'Q' and shown(m, 'kb_pop')[0] == 1 and shown(m, 'kb_stem')[0] == 1 and ('widget_set_state', m.widgets['kb_k0'], 'pressed') in m.calls and field(m) == '',
@@ -685,10 +690,10 @@ def setting_tests(ctx):
 
     # 1. Chinese off (the default): the keyboard is exactly as it was
     m = opened()
-    expect(shown(m, 'kb_lang') == (0, 0) and not layout_ok(m, 'ABC') and geo(m, 'kb_space') == PK.layout('abc')['fn']['space'] + (36,) and not [c for c in m.calls if c[0] in ('im_open_decoder', 'access')],
+    expect(shown(m, 'kb_lang') == (0, 0) and not layout_ok(m, 'abc') and geo(m, 'kb_space') == PK.layout('abc')['fn']['space'] + (36,) and not [c for c in m.calls if c[0] in ('im_open_decoder', 'access')],
            'no setting: no language key, space and every key where they were (79, 163 wide), the dictionary never looked at, the engine never opened')
     m = zh_opened(setting=False)
-    expect(shown(m, 'kb_lang') == (0, 0) and not layout_ok(m, 'ABC') and m.word(ENG) == 0 and geo(m, 'kb_space')[0] == 79, 'the dictionary there but the setting off: the same')
+    expect(shown(m, 'kb_lang') == (0, 0) and not layout_ok(m, 'abc') and m.word(ENG) == 0 and geo(m, 'kb_space')[0] == 79, 'the dictionary there but the setting off: the same')
     for data in (b'0\n', b'', b'x', b'\n1', b'1x', b'11'):
         m = keyboard_machine(); m.fs[KBZH] = data; m.present.add(PY.SYS_PATH)
         kopen(m)
@@ -700,7 +705,7 @@ def setting_tests(ctx):
     expect(shown(m, 'kb_lang') == (1, 1) and geo(m, 'kb_lang') == (x, y, w, 36) and said(m, 'kb_lang') == '中' and (x, w) == (79, 40), 'on: the language key sits right of 123, reads 中')
     sx, sy, sw = PK.layout('abc', lang=True)['fn']['space']
     expect(geo(m, 'kb_space') == (sx, sy, sw, 36) and (sx, sw) == (122, 120) and sx - (x + w) == 3 and geo(m, 'kb_go')[0] - (sx + sw) == 3, 'space starts after it (122) and is 120 wide, 3 px gaps to both neighbours')
-    expect(not layout_ok(m, 'ABC', lang=True) and said(m, 'kb_k0') == 'Q' and shown(m, 'kb_shifton') == (1, 1), 'the English layer is as before (capitals for an empty field)')
+    expect(not layout_ok(m, 'abc', lang=True) and said(m, 'kb_k0') == 'q' and shown(m, 'kb_shifton') == (0, 0), 'the English layer opens lowercase')
     expect(m.word(ENG) == 0 and 'im_open_decoder' not in [c[0] for c in m.calls] and PY.SYS_PATH not in m.opened, 'the engine is not opened yet (it is when the Chinese layer is first used)')
     press(m, 'kb_mode')
     expect(shown(m, 'kb_lang') == (1, 1) and geo(m, 'kb_lang')[:3] == (79, 138, 40), 'the language key is there on the 123 page too')
@@ -715,8 +720,8 @@ def setting_tests(ctx):
     expect(not layout_ok(m, 'abc', lang=True, zh=True) and geo(m, 'kb_sym')[:3] == PK.layout('abc', lang=True, zh=True)['fn']['sym'] and geo(m, 'kb_space')[0] == 122, 'the keys are where the model puts them (with the language key, no shift, the separator)')
     expect(shown(m, 'kb_strip') == (0, 0) and shown(m, 'kb_hint')[0] == 1, 'no strip until something is composed')
     press(m, 'kb_lang')
-    expect(said(m, 'kb_lang') == '中' and shown(m, 'kb_shifton') == (1, 1) and said(m, 'kb_k0') == 'Q' and shown(m, 'kb_sym') == (0, 0) and not layout_ok(m, 'ABC', lang=True) and m.engine()[1] == 1,
-           'back to English: capitals for the empty field, shift on, the key reads 中; the engine stays open until the page closes')
+    expect(said(m, 'kb_lang') == '中' and shown(m, 'kb_shifton') == (0, 0) and said(m, 'kb_k0') == 'q' and shown(m, 'kb_sym') == (0, 0) and not layout_ok(m, 'abc', lang=True) and m.engine()[1] == 1,
+           'back to English: lowercase for the empty field, Shift off, the key reads 中; the engine stays open until the page closes')
     press(m, 'kb_lang')
     expect(said(m, 'kb_lang') == 'EN' and m.word(ENG) == eng, 'to Chinese again: the same engine object, not opened twice')
     typ(m, 'ni')
@@ -743,12 +748,12 @@ def setting_tests(ctx):
     press(m, 'kb_lang')
     m.call(*m.bound[(m.window, DESTROY)][:1], a0=m.bound[(m.window, DESTROY)][1], count=4000000)
     assert kopen(m) == 0
-    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'Q' and m.word(ENG) == 0, 'and on English when that is where it ended (no engine opened)')
+    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'q' and m.word(ENG) == 0, 'and on English when that is where it ended (no engine opened)')
     press(m, 'kb_lang')
     m.fs[KBZH] = b'0\n'
     m.call(*m.bound[(m.window, DESTROY)][:1], a0=m.bound[(m.window, DESTROY)][1], count=4000000)
     assert kopen(m) == 0
-    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'Q' and m.word(ENG) == 0 and geo(m, 'kb_space')[0] == 79, 'with the setting turned off meanwhile: English, no key, the dictionary untouched')
+    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'q' and m.word(ENG) == 0 and geo(m, 'kb_space')[0] == 79, 'with the setting turned off meanwhile: English, no key, the dictionary untouched')
 
     # 5. Turning the setting off in Settings forgets the layer
     m = zh_opened()
@@ -757,7 +762,7 @@ def setting_tests(ctx):
     expect(m.call(PSYMS['kb_zh_toggle'], count=4000000) == 0 and m.fs[KBZH] == b'0\n', 'the setting toggled off (saved)')
     expect(m.call(PSYMS['kb_zh_toggle'], count=4000000) == 1, 'and on again')
     assert kopen(m) == 0
-    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'Q', 'turned on again: the keyboard starts on English')
+    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'q', 'turned on again: the keyboard starts on English')
 
     # 6. The engine that will not open: the key goes away, English stays, nothing crashes
     m = zh_opened(dictionary=False)
@@ -769,7 +774,7 @@ def setting_tests(ctx):
     expect(shown(m, 'kb_lang') == (1, 1), 'a dictionary that is there: the key shows')
     press(m, 'kb_lang')
     names_ = [c[0] for c in m.calls]
-    expect(names_.count('im_open_decoder') == 1 and names_.count('im_close_decoder') == 1 and shown(m, 'kb_lang') == (0, 0) and geo(m, 'kb_space')[0] == 79 and keys(m)[0] == 'Q' and said(m, 'kb_lang') == '中' and m.word(ENG) == 0,
+    expect(names_.count('im_open_decoder') == 1 and names_.count('im_close_decoder') == 1 and shown(m, 'kb_lang') == (0, 0) and geo(m, 'kb_space')[0] == 79 and keys(m)[0] == 'q' and said(m, 'kb_lang') == '中' and m.word(ENG) == 0,
            'an engine that fails to initialise: closed again (no dead object left), the key goes away, space is wide again, still English')
     typ(m, 'H')
     expect(field(m) == 'H', 'typing still works after the engine failed to open')
@@ -1147,7 +1152,7 @@ def lang_gap_tests(ctx):
     expect(not bad, f'with the language key and without shift (the Chinese layer) every point of the pad presses the key the model picks ({bad[:2]})')
     # a gap touch that resolves to the language key switches layers when the finger lifts; one to a char key composes pinyin
     ptr(m, 'kb_pad', 'down', 78, WIN_Y + PAD_Y + 150, 2); ptr(m, 'kb_pad', 'up', 78, WIN_Y + PAD_Y + 150, 82)
-    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'Q', 'a touch in the gap between 123 and the language key (one px from it) taps the key: back to English')
+    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'q', 'a touch in the gap between 123 and the language key (one px from it) taps the key: back to English')
     press(m, 'kb_lang')
     ptr(m, 'kb_pad', 'down', 31, WIN_Y + PAD_Y + 24, 5); ptr(m, 'kb_pad', 'up', 31, WIN_Y + PAD_Y + 24, 85)
     expect(py_text(m) == 'q' and strip_on(m), 'on the Chinese layer a gap touch between Q and W composes a q')
@@ -1245,7 +1250,7 @@ def password_tests(ctx):
     # 2. Lowercase start, no capital after the field was emptied, spaces anywhere, backtick
     m = keyboard_machine(); m.fs[KBZH] = b'1\n'
     attach(m, PW)
-    expect(keys(m)[0] == 'q' and shown(m, 'kb_shift') == (1, 1) and shown(m, 'kb_shifton') == (0, 0) and said(m, 'kb_mode') == '123', 'the pad starts on the lowercase page (an empty search field starts on capitals)')
+    expect(keys(m)[0] == 'q' and shown(m, 'kb_shift') == (1, 1) and shown(m, 'kb_shifton') == (0, 0) and said(m, 'kb_mode') == '123', 'the pad starts lowercase like a plain field')
     typ(m, 'a'); press(m, 'kb_del')
     expect(raw_text(m) == '' and keys(m)[0] == 'q' and shown(m, 'kb_shifton') == (0, 0), 'emptying the field does not turn capitals on')
     press(m, 'kb_space'); press(m, 'kb_space'); typ(m, 'a'); press(m, 'kb_space'); press(m, 'kb_space')
@@ -1340,7 +1345,7 @@ def refocus_tests(ctx):
     expect(refocus(m, 'x', 100, 0, 'a') == -1, 'no keyboard: -1')
     # a plain field and a password field in turn: the mode, the text each holds, the dots, the hint, the text room
     m = zh_machine()
-    expect(attach(m, 0, 'Network Name', tw=156) == 0 and shown(m, 'kb_lang') == (1, 1) and said(m, 'kb_hint') == 'Network Name' and keys(m)[0] == 'Q', 'a plain field with Chinese on: the language key, capitals, the placeholder')
+    expect(attach(m, 0, 'Network Name', tw=156) == 0 and shown(m, 'kb_lang') == (1, 1) and said(m, 'kb_hint') == 'Network Name' and keys(m)[0] == 'q', 'a plain field with Chinese on: the language key, lowercase, the placeholder')
     typ(m, 'H')
     r = refocus(m, None, 118, PW, 'hunter22')
     calls = list(m.calls)
@@ -1416,20 +1421,20 @@ def french_tests(ctx):
     # 1. French only on: the key appears, EN -> FR -> EN
     m = fr_machine(); kopen(m)
     x, y, w = lay['fn']['lang']
-    expect(shown(m, 'kb_lang') == (1, 1) and geo(m, 'kb_lang') == (x, y, w, 36) and said(m, 'kb_lang') == 'FR' and geo(m, 'kb_space')[:3] == lay['fn']['space'] and not layout_ok(m, 'ABC', lang=True),
+    expect(shown(m, 'kb_lang') == (1, 1) and geo(m, 'kb_lang') == (x, y, w, 36) and said(m, 'kb_lang') == 'FR' and geo(m, 'kb_space')[:3] == lay['fn']['space'] and not layout_ok(m, 'abc', lang=True),
            'French on: the language key (row-four geometry of two keyboards) reads FR on the English layer')
     expect(not [c for c in m.calls if c[0] in ('im_open_decoder', 'access')], 'French needs no dictionary and no engine')
     press(m, 'kb_lang')
-    expect(said(m, 'kb_lang') == 'EN' and keys(m)[:10] == list('AZERTYUIOP') and not layout_ok(m, 'ABC', lang=True, fr=True) and shown(m, 'kb_shifton') == (1, 1) and shown(m, 'kb_sym') == (0, 0),
-           'the French layer: AZERTY capitals for an empty field, shift on, the key reads EN')
+    expect(said(m, 'kb_lang') == 'EN' and keys(m)[:10] == list('azertyuiop') and not layout_ok(m, 'abc', lang=True, fr=True) and shown(m, 'kb_shifton') == (0, 0) and shown(m, 'kb_sym') == (0, 0),
+           'the French layer: lowercase AZERTY for an empty field, the key reads EN')
     typ(m, 'A')
     expect(field(m) == 'A' and keys(m)[:10] == list('azertyuiop') and not layout_ok(m, 'abc', lang=True, fr=True) and shown(m, 'kb_shift') == (1, 1), 'a capital, then lowercase AZERTY (shift as in English)')
     typ(m, 'z'); press(m, 'kb_shift'); typ(m, 'Q')
     expect(field(m) == 'AzQ' and keys(m)[0] == 'a', 'letters type as they are; shift is one-shot')
     press(m, 'kb_del'); press(m, 'kb_del'); press(m, 'kb_del')
-    expect(field(m) == '' and shown(m, 'kb_shifton') == (1, 1) and keys(m)[0] == 'A', 'an emptied field turns shift on again')
+    expect(field(m) == '' and shown(m, 'kb_shifton') == (0, 0) and keys(m)[0] == 'a', 'an emptied field stays lowercase')
     press(m, 'kb_mode'); press(m, 'kb_mode')
-    expect(keys(m)[0] == 'A' and said(m, 'kb_lang') == 'EN', '123 and back keeps the French letters')
+    expect(keys(m)[0] == 'a' and said(m, 'kb_lang') == 'EN', '123 and back keeps the French letters')
     typ(m, 'M'); press(m, 'kb_mode')
     expect(keys(m)[:10] == list('1234567890') and said(m, 'kb_lang') == 'EN' and shown(m, 'kb_lang') == (1, 1), 'the 123 page is the English one, the key stays')
     press(m, 'kb_lang')
@@ -1440,7 +1445,7 @@ def french_tests(ctx):
     m = fr_machine(zh=True); kopen(m)
     expect(said(m, 'kb_lang') == 'FR' and shown(m, 'kb_lang') == (1, 1), 'EN: the key reads FR')
     press(m, 'kb_lang')
-    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'A' and m.word(PY.ENGINE_PTR) == 0, 'FR: the key reads 中, the engine is not open')
+    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'a' and m.word(PY.ENGINE_PTR) == 0, 'FR: the key reads 中, the engine is not open')
     press(m, 'kb_lang')
     expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'q' and shown(m, 'kb_shift') == (0, 0) and said(m, 'kb_sym') == "'" and m.engine()[1] == 1 and not layout_ok(m, 'abc', lang=True, zh=True), '中: Chinese letters, no shift, the key reads EN, the engine open')
     typ(m, 'nihao')
@@ -1455,34 +1460,34 @@ def french_tests(ctx):
     # 3. Chinese and French on but no dictionary: EN <-> FR only
     m = fr_machine(zh=True, dictionary=False); kopen(m)
     press(m, 'kb_lang')
-    expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'A', 'no dictionary: the Chinese layer is not offered, FR')
+    expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'a', 'no dictionary: the Chinese layer is not offered, FR')
     press(m, 'kb_lang')
-    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'Q' and m.word(PY.ENGINE_PTR) == 0, 'and EN again')
+    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'q' and m.word(PY.ENGINE_PTR) == 0, 'and EN again')
 
     # 4. The Chinese engine fails to open when tapped: it is dropped, the others keep cycling
     m = keyboard_machine(); m.fs[KBZH] = b'1\n'; m.fs[KBFR] = b'1\n'; m.present.add(PY.SYS_PATH); m.py_open_ok = False
     kopen(m)
     names_ = [c[0] for k in range(2) for c in press(m, 'kb_lang')]
-    expect(names_.count('im_open_decoder') == 1 and said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'Q' and shown(m, 'kb_lang') == (1, 1) and geo(m, 'kb_space')[0] == 122 and m.word(PY.ENGINE_PTR) == 0,
+    expect(names_.count('im_open_decoder') == 1 and said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'q' and shown(m, 'kb_lang') == (1, 1) and geo(m, 'kb_space')[0] == 122 and m.word(PY.ENGINE_PTR) == 0,
            'FR -> 中 fails: the engine closed, the cycle goes on to English, the key stays (it reads FR)')
     names_ = [c[0] for k in range(2) for c in press(m, 'kb_lang')]
     expect(said(m, 'kb_lang') == 'FR' and 'im_open_decoder' not in names_, 'and Chinese is not tried again')
     m = keyboard_machine(); m.fs[KBZH] = b'1\n'; m.fs[KBFR] = b'1\n'; m.present.add(PY.SYS_PATH); m.py_open_ok = False
     m.fs[KBLAST] = b'1\n'
     kopen(m)
-    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'Q' and shown(m, 'kb_lang') == (1, 1) and KBLAST not in m.fs, 'a remembered Chinese layer that will not open: English, the French key still there')
+    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'q' and shown(m, 'kb_lang') == (1, 1) and KBLAST not in m.fs, 'a remembered Chinese layer that will not open: English, the French key still there')
 
     # 5. The remembered layer; a setting turned off meanwhile
     m = fr_machine(); kopen(m); press(m, 'kb_lang'); reopen(m)
-    expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'A' and not layout_ok(m, 'ABC', lang=True, fr=True), 'the next keyboard starts on the French layer the last one ended on')
+    expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'a' and not layout_ok(m, 'abc', lang=True, fr=True), 'the next keyboard starts on the French layer the last one ended on')
     m.fs[KBFR] = b'0\n'; reopen(m)
-    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'Q' and geo(m, 'kb_space')[0] == 79 and KBLAST not in m.fs, 'French turned off meanwhile: English, no key, memo not left on French')
+    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'q' and geo(m, 'kb_space')[0] == 79 and KBLAST not in m.fs, 'French turned off meanwhile: English, no key, memo not left on French')
     m.fs[KBFR] = b'1\n'; reopen(m)
-    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'Q', 'turned on again: English first')
+    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'q', 'turned on again: English first')
     m = fr_machine(zh=True); kopen(m); press(m, 'kb_lang'); press(m, 'kb_lang'); reopen(m)
     expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'q' and m.engine()[1] == 1, 'the Chinese layer is remembered too')
     m.fs[KBZH] = b'0\n'; reopen(m)
-    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'Q' and KBLAST not in m.fs, 'Chinese off meanwhile (French on): English, the key now goes to FR')
+    expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'q' and KBLAST not in m.fs, 'Chinese off meanwhile (French on): English, the key now goes to FR')
     m = fr_machine(zh=True); kopen(m); press(m, 'kb_lang')
     m.call(*m.bound[(m.window, DESTROY)][:1], a0=m.bound[(m.window, DESTROY)][1], count=4000000)
     expect(m.call(PSYMS['kb_fr_setting']) == 1 and m.call(PSYMS['kb_fr_toggle'], count=4000000) == 0 and m.fs[KBFR] == b'0\n' and KBLAST not in m.fs, 'kb_fr_toggle turns it off (saved) and forgets a French layer')
@@ -1502,10 +1507,10 @@ def french_tests(ctx):
     expect(attach(m, DEFS['KB_PASSWORD']) == 0 and shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'q' and geo(m, 'kb_space')[2] == 163 and not [c for c in m.calls if c[0] in ('im_open_decoder', 'access')],
            'KB_PASSWORD with French remembered: English, no language key')
     refocus(m, 'N', 156, 0, '')
-    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'A' and shown(m, 'kb_lang') == (1, 1), 'the plain field after it: the remembered French layer is back, the key reads 中')
+    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'a' and shown(m, 'kb_lang') == (1, 1), 'the plain field after it: the remembered French layer is back, the key reads 中')
 
     # 7. The touch model with French (a gap goes to the nearest AZERTY key)
-    m = fr_machine(); kopen(m); press(m, 'kb_lang')   # (an empty field: delete acts on touch down, so the capitals page stays)
+    m = fr_machine(); kopen(m); press(m, 'kb_lang'); press(m, 'kb_shift')
     by_handle = {h: n for n, h in m.widgets.items()}
     lay = PK.layout('ABC', lang=True, fr=True)
     fn_widget = {'shift': 'kb_shifton', 'sym': 'kb_sym', 'del': 'kb_del', 'mode': 'kb_mode', 'lang': 'kb_lang', 'space': 'kb_space', 'go': 'kb_go'}
@@ -1536,10 +1541,10 @@ def primary_tests(ctx):
 
     # 1. English off, French on: one keyboard, no language key, AZERTY from the start; a password field too
     m = fr_machine(); m.fs[KBEN] = b'0\n'; kopen(m)
-    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[:10] == list('AZERTYUIOP') and geo(m, 'kb_space')[:3] == PK.layout('ABC')['fn']['space'] and not layout_ok(m, 'ABC', fr=True),
-           'English off, French on: AZERTY capitals at once, no language key, space as wide as with one keyboard')
+    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[:10] == list('azertyuiop') and geo(m, 'kb_space')[:3] == PK.layout('abc')['fn']['space'] and not layout_ok(m, 'abc', fr=True),
+           'English off, French on: lowercase AZERTY at once, no language key, space as wide as with one keyboard')
     m = fr_machine(zh=True); m.fs[KBEN] = b'0\n'; kopen(m)
-    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'A' and m.word(PY.ENGINE_PTR) == 0, 'French and Chinese on: French first, the key reads 中')
+    expect(said(m, 'kb_lang') == '中' and keys(m)[0] == 'a' and m.word(PY.ENGINE_PTR) == 0, 'French and Chinese on: French first, the key reads 中')
     press(m, 'kb_lang')
     expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'q' and m.engine()[1] == 1, 'and the key cycles FR <-> 中 (no English)')
     m = fr_machine(zh=True); m.fs[KBEN] = b'0\n'
@@ -1555,9 +1560,9 @@ def primary_tests(ctx):
     m = zh_machine(); m.fs[KBEN] = b'0\n'
     expect(attach(m, DEFS['KB_PASSWORD']) == 0 and keys(m)[0] == 'q' and shown(m, 'kb_shift') == (1, 1) and m.word(PY.ENGINE_PTR) == 0, 'only Chinese on, a password field: English')
     m = zh_machine(dictionary=False); m.fs[KBEN] = b'0\n'; kopen(m)
-    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'Q' and m.word(PY.ENGINE_PTR) == 0, 'only Chinese on but no dictionary: English')
+    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'q' and m.word(PY.ENGINE_PTR) == 0, 'only Chinese on but no dictionary: English')
     m = keyboard_machine(); m.fs[KBZH] = b'1\n'; m.fs[KBEN] = b'0\n'; m.present.add(PY.SYS_PATH); m.py_open_ok = False; kopen(m)
-    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'Q' and m.word(PY.ENGINE_PTR) == 0 and KBLAST not in m.fs, 'only Chinese on and the engine will not open: English')
+    expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'q' and m.word(PY.ENGINE_PTR) == 0 and KBLAST not in m.fs, 'only Chinese on and the engine will not open: English')
 
     # 3. The last layer is kept in keyboard-last, so a restart (a new machine over the same files) starts there
     m = fr_machine(); kopen(m); press(m, 'kb_lang')
@@ -1565,10 +1570,10 @@ def primary_tests(ctx):
     press(m, 'kb_lang')
     expect(m.fs.get(KBLAST) == b'0\n', 'English again: saved too')
     m = fr_machine(); m.fs[KBLAST] = b'2\n'; kopen(m)
-    expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'A', 'after a restart the keyboard starts on the saved French layer')
+    expect(said(m, 'kb_lang') == 'EN' and keys(m)[0] == 'a', 'after a restart the keyboard starts on the saved French layer')
     for data in (b'9\n', b'x', b''):
         m = fr_machine(); m.fs[KBLAST] = data; kopen(m)
-        expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'Q', f'keyboard-last {data!r}: the first keyboard on')
+        expect(said(m, 'kb_lang') == 'FR' and keys(m)[0] == 'q', f'keyboard-last {data!r}: the first keyboard on')
     m = fr_machine(); m.fs[KBLAST] = b'2\n'
     attach(m, DEFS['KB_PASSWORD'])
     expect(m.fs.get(KBLAST) == b'2\n', 'a password field (English only with English on) leaves the saved layer alone')
@@ -1672,13 +1677,13 @@ def accent_tests(ctx):
     expect(field(m) == 'xe' and not acc_up(m), 'a quick tap whose timer tick arrives late shows no strip')
 
     # 4. Capitals: É on the upper page, then shift is off
-    m = opened(); name = f'kb_k{key_at(m, "E")}'
-    expect(keys(m)[0] == 'Q', 'an empty field starts on capitals')
+    m = opened(); press(m, 'kb_shift'); name = f'kb_k{key_at(m, "E")}'
+    expect(keys(m)[0] == 'Q', 'one-shot Shift shows uppercase')
     x, y, _ = hold(m, 'E')
     expect(acc_up(m) and acc_labels(m, 4) == list('ÉÈÊË'), 'capital variants on the upper page')
     lift(m, name, x, y, 1700)
     expect(field(m) == 'É' and keys(m)[0] == 'q' and shown(m, 'kb_shift') == (1, 1), 'the accented capital counts as the letter: shift is off after it')
-    m = opened(); x, y, _ = hold(m, 'O')
+    m = opened(); press(m, 'kb_shift'); x, y, _ = hold(m, 'O')
     expect(acc_labels(m, 7) == list('ÔŒÖÒÓÕØ')[::-1], 'o: seven capitals (a right-side strip lists them reversed, the first nearest the key)')
     m = opened(initial='a'); press(m, 'kb_shift'); x, y, _ = hold(m, 'A')
     expect(acc_labels(m, 7) == list('ÀÂÆÁÄÃÅ'), 'a: shift pressed by hand, capitals')
@@ -2033,4 +2038,48 @@ def caret_tests(ctx):
     expect(not seen and Sets.n == n and box(m)[0] == X0 + W('…') - 1 + 40, 'the moves after it measure nothing again, on the new table')
 
 
-SECTIONS = [base_tests, name_tests, password_tests, refocus_tests, gap_tests, asset_tests, setting_tests, zh_tests, zh_search_tests, zh_limit_tests, strip_tests, hit_tests, lang_gap_tests, french_tests, primary_tests, accent_tests, caret_tests]   # tools/check.py runs each as its own task
+def caps_tests(ctx):
+    expect = ctx.expect
+
+    def two(m, delay=150, start=1500):
+        m.clock = start
+        press(m, 'kb_shift')
+        m.clock = (start + delay) & 0xFFFFFFFF
+        press(m, 'kb_shifton')
+
+    for delay, locked in [(0, False), (79, False), (80, True), (320, True), (321, False)]:
+        m = opened()
+        two(m, delay)
+        expect(shown(m, 'kb_caps_line') == (int(locked), 0) and keys(m)[0] == ('Q' if locked else 'q'),
+               f'{delay} ms between Shift taps: Caps Lock={locked}, indicator never sensitive')
+    m = opened()
+    two(m, start=0xFFFFFFBC)
+    typ(m, 'ABC'); press(m, 'kb_space'); press(m, 'kb_mode'); typ(m, '1'); press(m, 'kb_mode')
+    typ(m, 'DE'); press(m, 'kb_del'); typ(m, 'F')
+    expect(field(m) == 'ABC 1DF' and shown(m, 'kb_caps_line') == (1, 0),
+           'lock persists across letters, space, symbols, and backspace, even across a clock wrap')
+    press(m, 'kb_shifton'); typ(m, 'g')
+    expect(field(m) == 'ABC 1DFg' and keys(m)[0] == 'q' and shown(m, 'kb_caps_line') == (0, 0),
+           'a tap on locked Shift unlocks immediately')
+    m = opened()
+    m.clock = 1000; press(m, 'kb_shift'); press(m, 'kb_space')
+    m.clock = 1150; press(m, 'kb_shifton')
+    expect(keys(m)[0] == 'q' and shown(m, 'kb_caps_line') == (0, 0), 'another key between the two taps cancels the gesture')
+    for flags in (0, DEFS['KB_PASSWORD']):
+        m = keyboard_machine(); attach(m, flags)
+        two(m); typ(m, 'AB')
+        expect(raw_text(m) == 'AB' and shown(m, 'kb_caps_line') == (1, 0), 'embedded plain and password fields both lock')
+        m.call(PSYMS['keyboard_show'], a0=0); m.call(PSYMS['keyboard_show'], a0=1)
+        expect(keys(m)[0] == 'q' and shown(m, 'kb_caps_line') == (0, 0), 'hide and show clears lock without changing text')
+        two(m); refocus(m, 'New field', 156, flags, '')
+        expect(keys(m)[0] == 'q' and raw_text(m) == '' and shown(m, 'kb_caps_line') == (0, 0),
+               'refocusing a different embedded field starts clean')
+    m = fr_machine(); kopen(m); press(m, 'kb_lang')
+    two(m); typ(m, 'AZ')
+    expect(field(m) == 'AZ' and keys(m)[:10] == list('AZERTYUIOP') and shown(m, 'kb_caps_line') == (1, 0),
+           'French uses the same Caps Lock state with the AZERTY labels')
+    press(m, 'kb_lang')
+    expect(keys(m)[0] == 'q' and shown(m, 'kb_caps_line') == (0, 0), 'switching languages clears lock')
+
+
+SECTIONS = [base_tests, caps_tests, name_tests, password_tests, refocus_tests, gap_tests, asset_tests, setting_tests, zh_tests, zh_search_tests, zh_limit_tests, strip_tests, hit_tests, lang_gap_tests, french_tests, primary_tests, accent_tests, caret_tests]   # tools/check.py runs each as its own task

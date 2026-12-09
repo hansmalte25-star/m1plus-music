@@ -970,7 +970,7 @@ def embed_tests(ctx):
     kb = sibling('keyboard')
     m = opened([('A', 'B', 'C')], [], [])
     expect(kb.said(m, 'kb_hint') == 'Search' and kb.said(m, 'kb_text') in (None, ''), 'the field shows the placeholder (Search)')
-    expect(kb.keys(m)[0] == 'Q', 'an empty field starts on capitals (the keyboard\'s rule), as on the keyboard page')
+    expect(kb.keys(m)[0] == 'q', 'an empty field starts lowercase, as on the keyboard page')
     kb.typ(m, 'Ab')
     expect(kb.said(m, 'kb_text') == 'Ab', 'keys type into the embedded field')
     c_geo = lambda: kb.geo(m, 'kb_caret')
@@ -1504,9 +1504,10 @@ def hold_tests(ctx):
     y_of = lambda i: i * ROW_H + ROW_H // 2
     words = lambda m, n: [m.wtext[m.widgets[f'rm_label{i}']] for i in range(n)]
 
-    def fresh(real_picker=False, **kw):
+    def fresh(real_picker=False, surface=0, **kw):
         m = page_machine(songs, ['Alphaville', 'Ann'], [('Alpha Album', 'Ann'), ('Gamma', 'Bob')], playlists=['Alpha Mix'], cls=kw.pop('cls', ListMachine), **kw)
         RM.with_menu(m, 0)
+        m.fs['/mnt/data/m1plus/appearance-surface'] = f'{surface}\n'.encode()
         m.handlers[PSYMS['picker_open_rec']] = 'picker_open_rec'
         m.pr_calls = []
         inner = m._hook
@@ -1547,7 +1548,12 @@ def hold_tests(ctx):
     m.pk_ret = -1
     # the album: the six-row sheet; Pin Album writes the album's line, then reads Unpin Album
     hold(m, 1); up(m, y_of(1))
-    expect(shown(m) and words(m, 6) == ['Play', 'Shuffle', 'Pin Album', 'Add to Playlist', 'Play Next', 'Play After'] and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet6', f'an album held: the album sheet ({words(m, 6)})')
+    expect(shown(m) and words(m, 6) == ['Play', 'Shuffle', 'Pin Album', 'Add to Playlist', 'Play Next', 'Play After'] and m.props.get((m.widgets['rm_card'], 'style:normal:bg_image')) == 'matte_sheet6', f'an album held: the default Matte album sheet ({words(m, 6)})')
+    frost = fresh(surface=1)
+    hold(frost, 1)
+    expect(shown(frost) and words(frost, 6) == words(m, 6) and
+           frost.props.get((frost.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet6',
+           'the saved Frosted option keeps the original album menu and all six actions')
     expect(not [c for c in m.calls if c[0] in ('navigator_to_with_context', 'albuminfo_page')], 'the album release opens no album page')
     m.click('rm_item2', count=900000000)
     got = PH_.parse(m.fs.get(PINS, b''))

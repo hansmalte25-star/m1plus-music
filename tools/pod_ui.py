@@ -2942,7 +2942,8 @@ def keyboard_pad_widgets():
         pad.children.append(kb_button(f'kb_k{i}', x, y, w, PK.KB_KEY, PK.KB_KEY_DOWN, text=('text', c)))
     fx, fy, fw = lay['fn']['shift']
     pad.children.append(kb_button('kb_shift', fx, fy, fw, PK.KB_FN, PK.KB_FN_DOWN, icon='qk_shift'))
-    pad.children.append(hidden(kb_button('kb_shifton', fx, fy, fw, PK.KB_ON, PK.KB_ON_DOWN, icon='qk_shifton')))
+    pad.children.append(hidden(kb_button('kb_shifton', fx, fy, fw, PD_FILL_RGB, PD_FILL_RGB, icon='qk_shifton')))
+    pad.children.append(hidden(kb_view('kb_caps_line', fx + fw // 2 - 7, fy + 27, 14, 2, '#141416', 1)))
     pad.children.append(hidden(kb_button('kb_sym', fx, fy, fw, PK.KB_FN, PK.KB_FN_DOWN, px=15, text=('text', '#+='))))
     x, y, w = lay['fn']['del']
     pad.children.append(kb_button('kb_del', x, y, w, PK.KB_FN, PK.KB_FN_DOWN, icon='qk_delete'))

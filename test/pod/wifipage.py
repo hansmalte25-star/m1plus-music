@@ -763,11 +763,13 @@ def kkeys(m):
 
 
 def ktype(m, text):
-    """Type text (lowercase letters, digits, space, - and the like) on the pad, switching between the letter page and the 123 page as needed."""
+    """Type text on the pad, explicitly using Shift or switching to 123 as needed."""
     for c in text:
         if c == ' ':
             kclick(m, 'kb_space'); continue
         ks = kkeys(m)
+        if c not in ks and c.isalpha() and c.swapcase() in ks:
+            kclick(m, 'kb_shift' if c.isupper() else 'kb_shifton'); ks = kkeys(m)
         if c not in ks:
             kclick(m, 'kb_mode'); ks = kkeys(m)
         kclick(m, f'kb_k{ks[c]}')
@@ -1259,8 +1261,7 @@ def other_tests(ctx):
         m = m or page(); opened(m); m.supp.log = []; m.hist = []
         m.tap('wf_row_other')
         if typed:
-            kclick(m, f'kb_k{kkeys(m)[name[0]]}')
-            ktype(m, name[1:])
+            ktype(m, name)
         return m
 
     def to_picker(m, row):
@@ -1288,16 +1289,16 @@ def other_tests(ctx):
     expect(fld(m) == (100, 56) and m.text('kb_hint') == 'Network Name' and m.text('wo_sec_v') == 'WPA2/WPA3' and m.visible('wo_card1b') == 1 and m.visible('wo_card1a') == 0 and m.visible('wo_hair') == 1 and m.visible('wo_pass_l') == 1
            and shown_(m, 'wo_eye') == (1, 1) and shown_(m, 'wo_hit_pass') == (1, 1) and m.visible('wo_err') == 0 and m.visible('wo_name_h') == 0 and m.visible('wo_name_v') == 0 and m.text('wo_pass_v') in (None, ''),
            'WPA2/WPA3 by default: the field on the Name row with its placeholder, Security and Password in the tall card, nothing else on show')
-    expect('Q' in kkeys(m) and not m.visible('kb_lang') if 'kb_lang' in m.widgets else True, 'an empty Name starts on the capital page')
+    expect('q' in kkeys(m) and not m.visible('kb_lang') if 'kb_lang' in m.widgets else True, 'an empty Name starts lowercase')
     # the name: Next works from the first character to 32 bytes
-    kclick(m, f'kb_k{kkeys(m)["H"]}')
+    ktype(m, 'H')
     expect(go_state(m) == (1, 'normal') and m.text('kb_text') == 'H' and m.key('kb_go') == 'Next', 'one character is a name: Next works')
     ktype(m, 'idden net')
     expect(m.text('kb_text') == 'Hidden net', f'plain text: {m.text("kb_text")!r}')
     kdel(m, 10)
     expect(go_state(m) == (0, 'disable'), 'empty again: Next dimmed')
     m = start(typed=False)
-    kclick(m, f'kb_k{kkeys(m)["A"]}'); ktype(m, 'a' * 31)
+    ktype(m, 'A'); ktype(m, 'a' * 31)
     expect(go_state(m) == (1, 'normal'), '32 characters: Next works')
     ktype(m, 'a')
     expect(go_state(m) == (0, 'disable'), '33 bytes are over an SSID: Next dimmed')
@@ -2044,7 +2045,7 @@ def review_tests(ctx):
 
     # the Join Wi-Fi Network page takes the same credentials (WPA2/WPA3 with a raw PSK stays WPA-PSK: SAE needs a password)
     m = page(); opened(m); m.tap('wf_row_other'); m.supp.log = []
-    kclick(m, f'kb_k{kkeys(m)["H"]}'); ktype(m, 'idden')
+    ktype(m, 'H'); ktype(m, 'idden')
     kclick(m, 'kb_go')
     ktype(m, HEX)
     expect(go_state(m) == (1, 'normal'), 'F2-other: 64 hex digits on the Join Wi-Fi Network page enable Join')

@@ -7,8 +7,8 @@
  * own widgets: no hook, no timer except the delete key's repeat and the 500 ms of an accent key or space (armed only while a key is held), nothing at boot, in the main loop or at paint.
  *
  * Typing: a char key inserts its label when the finger lifts on it (a click); while it is down a balloon with the letter stands above it (the pop-up: two insensitive
- * views, a stem over the key and a balloon over it). Shift is one-shot: the field starts on the uppercase page when it is empty, the first letter goes back to
- * lowercase, an emptied field turns shift on again; shift's key shows the state (the widget kb_shift, or kb_shifton while on). 123 and ABC switch the page, #+= and
+ * views, a stem over the key and a balloon over it). Shift starts off: one tap uppercases the next letter; two deliberate quick taps lock it,
+ * with an underline below the active Shift icon. Tap Shift while locked to turn it off. 123 and ABC switch the page, #+= and
  * 123 on the third row go between the two symbol pages. Delete works on touch down and repeats while held. Search (empty text: nothing) closes the page and calls
  * on_done with the text; Back closes it and calls on_cancel. Letters and delete act at the caret: space held 500 ms makes the pad a trackpad (the caret floats with the finger over
  * the text and comes down at the nearest character, the char keys blank), a tap in the field puts the caret there. A text too wide for the field shows the part around the caret, an ellipsis
@@ -95,7 +95,7 @@ static const struct kb_layer *kb_layer_of(int layer);
 static struct {
     void *win, *pad, *title, *field, *text, *hint, *caret, *clear, *stem, *pop, *pop_l;
     void *key[KB_KEYS];
-    void *shift, *shifton, *sym, *del, *mode, *space, *go, *lang;
+    void *shift, *shifton, *caps_line, *sym, *del, *mode, *space, *go, *lang;
     void *strip, *py, *sep, *cands, *chl, *item[KB_POOL];
     void *acc, *acch, *accl[KB_ACC_MAX]; /* the accent strip, its highlight, its variant labels */
     int page, geo /* 0 QWERTY letters (the asset), 1 symbols, 2 AZERTY letters: what the char keys are placed for */,
@@ -105,7 +105,8 @@ static struct {
         grab /* the pad holds a gap touch's grab */, popped, held, hold, finished, seen_n, seen_x, seen_y, gap, layers,
         layer, nkeys;
     unsigned char order[L_N]; /* the layers that are on, in the language key's cycle; layers of them */
-    unsigned timer, len, flags, seen_t;
+    unsigned timer, len, flags, seen_t, shift_at;
+    int caps, shift_armed;
     unsigned pos,
         off; /* the caret, and the first character the field shows: byte offsets of the text, each at a character's start */
     unsigned end; /* ... and the end of what it shows (kb_field) */
@@ -312,15 +313,32 @@ static void kb_refresh(void) { /* the field, and the page told of its text */
 
 static void kb_page(int page);
 
-static int kb_letters(
-    void) { /* the letter page of the layer: English starts on capitals for an empty field (not a password field), Chinese is always lowercase */
-    return kb.layer == L_ZH || kb.len || (kb.flags & KB_PASSWORD) ? P_LOWER : P_UPPER;
+static int kb_letters(void) { return kb.caps && kb.layer != L_ZH ? P_UPPER : P_LOWER; }
+
+static void kb_shift_reset(void) {
+    kb.caps = kb.shift_armed = 0;
+    if (kb.page == P_UPPER) kb_page(P_LOWER);
 }
 
-/* A new text: the shift rule (an empty field starts a capital, English only) then the field. */
-static void kb_changed(void) {
-    if (kb.len == 0 && kb.page == P_LOWER && kb.layer != L_ZH && !(kb.flags & KB_PASSWORD)) kb_page(P_UPPER);
-    kb_refresh();
+static void kb_shift_tap(void) {
+    unsigned now, elapsed;
+    if (kb.layer == L_ZH || kb.page > P_UPPER) return;
+    if (kb.page == P_LOWER) {
+        kb.shift_at = (unsigned)time_now_ms();
+        kb.shift_armed = 1;
+        kb_page(P_UPPER);
+        return;
+    }
+    now = (unsigned)time_now_ms();
+    elapsed = now - kb.shift_at; /* monotonic and safe across 32-bit wrap */
+    if (!kb.caps && kb.shift_armed && elapsed >= KB_CAPS_MIN_MS && elapsed <= KB_CAPS_MAX_MS) {
+        kb.caps = 1;
+        widget_set_visible(kb.caps_line, 1, 0); /* labels are already uppercase */
+    } else {
+        kb.caps = 0;
+        kb_page(P_LOWER);
+    }
+    kb.shift_armed = 0;
 }
 
 static void kb_empty(void) { kb.len = kb.pos = kb.off = 0, kb.buf[0] = 0; }
@@ -351,7 +369,7 @@ static void kb_delete_char(void) { /* the character before the caret */
     p = kb_prev(kb.pos), n = kb.pos - p;
     for (i = p; i + n <= kb.len; ++i) kb.buf[i] = kb.buf[i + n]; /* (the terminator too) */
     kb.len -= n, kb.pos = p;
-    kb_changed();
+    kb_refresh();
 }
 
 /* ---- the pages ---- */
@@ -389,6 +407,7 @@ static void kb_page(int page) {
     m1_show(kb.shift, page == P_LOWER &&
                           !zh_page); /* the Chinese letter page has no shift: the pinyin separator takes its place */
     m1_show(kb.shifton, page == P_UPPER);
+    widget_set_visible(kb.caps_line, page == P_UPPER && kb.caps, 0);
     m1_show(kb.sym, !letters || zh_page);
     if (!letters)
         widget_set_text_utf8(kb.sym, page == P_NUM ? "#+=" : "123");
@@ -959,6 +978,7 @@ static void kb_layer_set(int layer) {
     const struct kb_layer *old = kb_layer_of(kb.layer);
     if (old->flush) old->flush();
     zh_hide();
+    kb.caps = kb.shift_armed = 0;
     kb.layer = layer;
     home_set_digit(KBLAST_FILE, layer,
                    L_N - 1); /* the next keyboard starts here (a failed save: it starts on the first one on) */
@@ -1054,9 +1074,10 @@ static int kb_on_back(void *ctx, void *e) {
 }
 
 static void kb_type(const char *s) { /* a letter (or an accented one) into the field; a capital is used up */
+    unsigned before = kb.len;
     zh_hide();
     kb_insert(s);
-    if (kb.page == P_UPPER) kb_page(P_LOWER);
+    if (kb.page == P_UPPER && !kb.caps && kb.len != before) kb_page(P_LOWER);
     kb_refresh();
 }
 
@@ -1166,6 +1187,7 @@ static int kb_on_field(
     (void)ctx;
     if (!kb.win || kb.finished) return RET_OK;
     if (type == EVT_POINTER_DOWN)
+        kb.shift_armed = 0,
         kb.ftap = !kb.hidden; /* (a tap on the field of a hidden pad only brings the pad back: the page's) */
     if (type != EVT_POINTER_UP || !kb.ftap) return RET_OK;
     kb.ftap = 0;
@@ -1186,13 +1208,14 @@ static int kb_on_field(
 static void kb_click(int id) {
     const struct kb_layer *l = kb_layer_of(kb.layer);
     if (!kb.win || kb.finished) return;
+    if (id != K_SHIFT && id != K_SHIFTON) kb.shift_armed = 0;
     if ((id < KB_KEYS || id == K_SPACE) && kb.nclick)
         return; /* a touch that showed the strip types only what the lift picks, one that moved the caret nothing (kb_press clears the flag) */
     if (id < KB_KEYS) {
         if (l->compose && kb.page == P_LOWER && l->compose(kb.lab[id][0])) return;
         kb_type(kb.lab[id]);
     } else if (id == K_SHIFT || id == K_SHIFTON) {
-        kb_page(kb.page == P_LOWER ? P_UPPER : P_LOWER);
+        kb_shift_tap();
     } else if (id == K_SYM) {
         if (kb.page == P_LOWER) { /* the Chinese layer's pinyin separator */
             if (l->compose) l->compose('\'');
@@ -1235,10 +1258,11 @@ static int kb_on_clear(void *ctx, void *e) {
     (void)e;
     if (!kb.win || kb.finished) return RET_OK;
     if (l->reset) l->reset();
+    kb.shift_armed = 0;
     kb_empty();
     if (kb.clear_to) kb_insert_fit(kb.clear_to);
     if (kb.page >= P_NUM) kb_page(kb_letters());
-    kb_changed();
+    kb_refresh();
     return RET_OK;
 }
 
@@ -1246,6 +1270,7 @@ static void kb_down(void *e, int from_pad);
 
 /* A key goes down (its own touch, or the pad's for a touch that fell between the keys): the pop-up, delete's first deletion and its repeat. */
 static void kb_press(int id) {
+    if (id != K_SHIFT && id != K_SHIFTON) kb.shift_armed = 0;
     kb_unpop();
     kb.nclick = 0;
     if (id < KB_KEYS) {
@@ -1289,6 +1314,7 @@ static int kb_on_touch(void *ctx, void *e) {
         kb_track_move(e);
     } else {
         if (type == EVT_POINTER_UP) kb_acc_commit();
+        if (type == EVT_POINTER_ABORT && (id == K_SHIFT || id == K_SHIFTON)) kb.shift_armed = 0;
         kb_release(id);
     }
     return RET_OK;
@@ -1397,6 +1423,7 @@ static int kb_on_bg(void *ctx, void *e) {
     kb_ungrab();
     kb_unpop();
     kb_stop();
+    kb_shift_reset();
     return RET_OK;
 }
 
@@ -1455,6 +1482,7 @@ static void kb_start(void) {
         unlink(KBLAST_FILE);
         want = kb.order[0];
     }
+    kb.caps = kb.shift_armed = 0;
     kb.layer = want;
     kb_bottom();
     kb_lang_label();
@@ -1478,6 +1506,7 @@ static int kb_init(const char *placeholder, const char *initial, int embedded) {
     kb.pop_l = kb_find("kb_pop_l");
     kb.shift = kb_find("kb_shift");
     kb.shifton = kb_find("kb_shifton");
+    kb.caps_line = kb_find("kb_caps_line");
     kb.sym = kb_find("kb_sym");
     kb.del = kb_find("kb_del");
     kb.mode = kb_find("kb_mode");
@@ -1492,8 +1521,8 @@ static int kb_init(const char *placeholder, const char *initial, int embedded) {
     kb.acc = kb_find("kb_acc");
     kb.acch = kb_find("kb_acc_h");
     ok = (embedded || kb.title) && kb.pad && kb.text && kb.hint && kb.caret && kb.clear && kb.stem && kb.pop &&
-         kb.pop_l && kb.shift && kb.shifton && kb.sym && kb.del && kb.mode && kb.space && kb.go && kb.lang &&
-         kb.strip && kb.py && kb.sep && kb.cands && kb.chl && kb.acc && kb.acch;
+         kb.pop_l && kb.shift && kb.shifton && kb.caps_line && kb.sym && kb.del && kb.mode && kb.space && kb.go &&
+         kb.lang && kb.strip && kb.py && kb.sep && kb.cands && kb.chl && kb.acc && kb.acch;
     for (i = 0; i < KB_KEYS; ++i) {
         snprintf(name, sizeof name, "kb_k%d", i);
         kb.key[i] = kb_find(name);
@@ -1681,6 +1710,7 @@ int keyboard_park(void) {
     kb_unpop();
     kb_stop();
     zh_reset();
+    kb_shift_reset();
     memcpy(&kb_park_st->kb, &kb, sizeof kb);
     memcpy(&kb_park_st->zh, &zh, sizeof zh);
     memset(&zh, 0, sizeof zh);
@@ -1729,6 +1759,7 @@ void keyboard_show(int on) {
         kb_gap_end(0);
         kb_unpop();
         kb_stop();
+        kb_shift_reset();
     }
     m1_show(kb.pad, on);
     m1_show(kb.strip, on && zh.src != S_NONE);
@@ -1748,5 +1779,5 @@ void keyboard_set_text(const char *s) {
     kb_empty();
     kb_insert_fit(s);
     if (kb.page >= P_NUM) kb_page(kb_letters());
-    kb_changed();
+    kb_refresh();
 }

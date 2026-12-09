@@ -87,6 +87,8 @@ int keyboard_open(const char *title, const char *placeholder, const char *initia
 #define KB_POP_H 50
 #define KB_POP_GAP 10 /* above the key */
 #define KB_STEM_UP 12 /* the stem rises to this far under the balloon's bottom edge */
+#define KB_CAPS_MIN_MS 80 /* reject a duplicate event */
+#define KB_CAPS_MAX_MS 320 /* time between completed Shift taps */
 #define KB_ACC_MS \
     500 /* a char key held this long shows its accent strip; space held this long makes the pad a trackpad */
 #define KB_TRK_STEP \
