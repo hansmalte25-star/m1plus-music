@@ -19,7 +19,8 @@ BUILDERS = ((0x5285ac, 0x5289d0), (0x52a1f4, 0x52a7f0), (0x534adc, 0x534ec0), (0
 ROW_LAYOUT_CALLS = (0x52a22c, 0x534ebc)
 BASELINE_ROW_LAYOUT = 0xb557e0  # compact_set_row_layout in the pinned V2.3 navbar build
 CUSTOM_SWATCH = 'default/raw/images/xx/pod_sw7.png'
-THEME_FILES = {f'default/raw/images/xx/{name}.png' for name in (*matte_assets.asset_names(), *theme_preview.NAMES)}
+THEME_FILES = {f'default/raw/images/xx/{name}.png'
+               for name in (*matte_assets.asset_names(), *matte_assets.lock_icon_names(), *theme_preview.NAMES)}
 TIDAL_SEARCH = 'default/raw/ui/tidal/tidal_serach_page.bin'
 
 

@@ -62,10 +62,15 @@ def main():
         shutil.copyfile(font, font_dest)
         legacy = Path(icons.PNG) / "mb_glass.png"
         shutil.copyfile(legacy, dest / legacy.name)
+        for name in matte.LOCK_ICONS:
+            shutil.copyfile(Path(icons.PNG) / (name + ".png"), dest / (name + ".png"))
         icons.add_matte_icons(root)
-        names = matte.asset_names() + list(theme.NAMES)
-        assert len(names) == len(set(names)) == 19
-        assert {p.stem for p in dest.glob("*.png")} == set(names) | {"mb_glass"}
+        names = matte.asset_names() + matte.lock_icon_names() + list(theme.NAMES)
+        assert len(names) == len(set(names)) == 29
+        assert {p.stem for p in dest.glob("*.png")} == set(names) | {"mb_glass", *matte.LOCK_ICONS}
+        for original, alias in zip(matte.LOCK_ICONS, matte.lock_icon_names()):
+            assert (dest / (alias + ".png")).read_bytes() == (Path(icons.PNG) / (original + ".png")).read_bytes()
+            assert (dest / (original + ".png")).read_bytes() == (Path(icons.PNG) / (original + ".png")).read_bytes()
         allowed = icons.added_rels()
         for name in names:
             path = dest / (name + ".png")
@@ -84,7 +89,7 @@ def main():
             assert "already in the tree" in str(exc)
         else:
             raise AssertionError("existing assets must not be overwritten")
-    print("PASS: 19 packaged assets, unique allow-list paths, PNG decode, mode/mtime, collision guard and unchanged Frosted asset")
+    print("PASS: 29 packaged resources (including nine exact lock glyph aliases), unique allow-list paths, PNG decode, mode/mtime, collision guard and unchanged Frosted asset")
 
 
 if __name__ == "__main__":

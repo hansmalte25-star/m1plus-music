@@ -615,7 +615,9 @@ def surface_picker_tests(ctx):
     for mode, bg in ((0, 'black'), (1, 'tinted'), (2, 'light')):
         for i, ac in enumerate(L.ACCENTS):
             m = LM(b'%d\n' % mode, acc=b'%d\n' % i)
-            expect(m.call(PSYMS['pal_matte'], count=30000) == 1, f'Matte stays selected in {bg}/{ac}')
+            expect(m.call(PSYMS['pal_matte_player'], count=30000) == 1
+                   and m.call(PSYMS['pal_matte'], count=30000) == (bg != 'light'),
+                   f'Matte players remain selected in {bg}/{ac}, with the intentional Light menu fallback')
             expect(m.call(PSYMS['pal_matte_progress'], count=30000) == word(L.matte_progress_ink(bg, ac)),
                    f'the compiled Matte progress ink matches the contrast model in {bg}/{ac}')
 
@@ -1054,10 +1056,11 @@ def tinted_tests(ctx):
     # the surface images
     d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
     names = sorted(f[:-4] for f in os.listdir(d) if f.endswith('.png'))
-    surf = [n for n in names if n.startswith(L.TINT_SURFACE)]
+    surf = [n for n in names if L.tint_surface(n)]
     from matte_assets import asset_names
-    expected_prefixes = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade', 'mb_matte', 'matte_sheet', 'vs_matte')
-    expect(L.TINT_SURFACE == expected_prefixes and set(asset_names()) <= set(surf) and not [n for n in surf if n.startswith(L.KEEP)],
+    expected_prefixes = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade')
+    matte_names = [n for n in asset_names() if L.matte_pane(n)]
+    expect(L.TINT_SURFACE == expected_prefixes and len(matte_names) == 17 and set(matte_names) <= set(surf) and not [n for n in surf if n.startswith(L.KEEP)],
            f'{len(surf)} tinted surfaces include all 17 Matte assets and no KEEP images')
     stock_h = open(os.path.join(BUILD, 'stock.h')).read()
     line = next((l for l in stock_h.splitlines() if l.startswith('#define TINT_SURFACE ')), '')
@@ -1068,7 +1071,7 @@ def tinted_tests(ctx):
     expect('nb_fade' in changed and 'pod_cd_mid' in changed, 'the model really changes the card pieces and the fade')
     worst = max(costs, key=costs.get)
     expect(costs[worst] < 20000000, f'the dearest surface ({worst}) costs {costs[worst]:,} instructions once, when it is decoded')
-    matte_worst = max(asset_names(), key=costs.get)
+    matte_worst = max(matte_names, key=costs.get)
     expect(costs[matte_worst] < 12000000, f'opaque Matte plates reuse the mapped fill: {matte_worst} costs {costs[matte_worst]:,} instructions at decode')
     print('  tinted surface image cost, instructions: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(costs.items(), key=lambda kv: -kv[1])))
     # untouched: cover fades, other images, covers, KEEP
@@ -1080,8 +1083,9 @@ def tinted_tests(ctx):
     expect(got[:3] == [tuple(L.wash(p, 'teal')) for p in dark[:3]] and got[3] == (255, 255, 255, 255) and [p[3] for p in got] == [p[3] for p in dark], 'a card piece: dark neutral pixels tinted, white and every alpha as they were')
     mixed = list(dark)
     mixed[10] = mixed[0] = (38, 42, 49, 255)
-    expect(m.image('matte_sheet1', 4, 4, mixed) == [tuple(L.wash(p, 'teal')) for p in mixed],
-           'the cached Matte fill leaves other colors and edge alpha on the general tint path')
+    want = [L.mix_pct(p[:3], L.ACCENT_RGB['teal'], L.MATTE_WASH) + (p[3],) if p[3] else p for p in mixed]
+    expect(m.image('matte_sheet1', 4, 4, mixed) == want,
+           'the cached Matte fill matches the exact wash on other colors and keeps the edge alpha')
     pr = m.image('pod_cd_mid_down', 4, 4, dark)
     expect({p[:3] for p in pr} == {L.card_press('teal', 'tinted')}, 'the pressed card piece is the tinted card, tinted by the pressed role')
     half = [(0x1c, 0x1c, 0x1c, 128)] * 16

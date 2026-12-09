@@ -33,7 +33,7 @@ def sections(module):
 
 
 PATCH = {m: [f'patch:{m}/{s}' for s in sections(m)] or [f'patch:{m}'] for m in MODULES}
-MATTE_HOST = ('matte_assets', 'matte_progress', 'theme_runtime')
+MATTE_HOST = ('matte_assets', 'matte_progress', 'theme_runtime', 'matte_palette', 'matte_player_runtime')
 MATTE_TREE = ('theme_picker', 'theme_preview')
 LIGHT = ['tools', 'docs', 'cdefs', 'consts', 'coverflow', 'awtk_fill', *MATTE_HOST]
 TREE_TESTS = ('demo_diff', 'webapi', *MATTE_TREE)   # tests that read the built tree

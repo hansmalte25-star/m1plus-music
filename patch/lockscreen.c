@@ -245,6 +245,20 @@ static int lk_want_radio(void) {
     return 1;
 }
 
+/* Distinct cache names keep Matte lock-screen glyphs white over its dark card, even in Light. */
+static const char *lk_matte_icon(const char *name) {
+    static const char *const icons[] = {"mb_play",      "mb_play_down", "mb_pause",     "mb_pause_down", "mb_stop",
+                                        "mb_stop_down", "mb_next",      "mb_next_down", "mb_next_off"};
+    static const char *const matte[] = {"lk_card_mb_play",       "lk_card_mb_play_down", "lk_card_mb_pause",
+                                        "lk_card_mb_pause_down", "lk_card_mb_stop",      "lk_card_mb_stop_down",
+                                        "lk_card_mb_next",       "lk_card_mb_next_down", "lk_card_mb_next_off"};
+    unsigned i;
+    if (lk.surface != 2) return name;
+    for (i = 0; i < sizeof icons / sizeof icons[0]; ++i)
+        if (!strcmp(name, icons[i])) return matte[i];
+    return name;
+}
+
 /* The play button's glyph. Stock swaps the button's own style (widget_use_style) between its pause and play styles and only when the status changes; the glyphs are overrides in the
  * widget's mutable style (the way the Home bar sets them), so they hold over either theme style. Made again whenever the status differs from the one shown or stock's style name changed
  * since (a swap that cleared them would show stock's glyph for at most one tick). */
@@ -255,7 +269,7 @@ static void lk_play_look(int playing) {
     const char *d = lk.mini ? (playing ? (lk.radio ? "mb_stop_down" : "mb_pause_down") : "mb_play_down")
                             : (playing ? (lk.radio ? "np_stop_down" : "np_pause_down") : "np_play_down");
     int i;
-    for (i = 0; i < 3; ++i) widget_set_prop_str(lk.play, key[i], i == 2 ? d : g);
+    for (i = 0; i < 3; ++i) widget_set_prop_str(lk.play, key[i], lk_matte_icon(i == 2 ? d : g));
 }
 
 static void lk_glyph(void) {
@@ -278,9 +292,16 @@ static void lk_next_look(void) {
         snprintf(name, sizeof name, "style:%s:bg_image", state[i]);
         widget_set_prop_str(lk.next, name, "");
     }
-    widget_set_prop_str(lk.next, "style:normal:icon", "mb_next");
-    widget_set_prop_str(lk.next, "style:over:icon", "mb_next");
-    widget_set_prop_str(lk.next, "style:pressed:icon", "mb_next_down");
+    widget_set_prop_str(lk.next, "style:normal:icon", lk_matte_icon("mb_next"));
+    widget_set_prop_str(lk.next, "style:over:icon", lk_matte_icon("mb_next"));
+    widget_set_prop_str(lk.next, "style:pressed:icon", lk_matte_icon("mb_next_down"));
+}
+
+static void lk_next_icons(int live) {
+    const char *n = live ? "mb_next" : "mb_next_off";
+    widget_set_prop_str(lk.next, "style:normal:icon", lk_matte_icon(n));
+    widget_set_prop_str(lk.next, "style:over:icon", lk_matte_icon(n));
+    widget_set_prop_str(lk.next, "style:pressed:icon", lk_matte_icon(live ? "mb_next_down" : n));
 }
 
 /* The next button when entering (live = 0: greyed, insensitive) or leaving (live = 1: white, sensitive) radio mode. */
@@ -289,10 +310,7 @@ static void lk_next_radio(int live) {
     char name[40];
     int i;
     if (lk.mini) {
-        const char *n = live ? "mb_next" : "mb_next_off";
-        widget_set_prop_str(lk.next, "style:normal:icon", n);
-        widget_set_prop_str(lk.next, "style:over:icon", n);
-        widget_set_prop_str(lk.next, "style:pressed:icon", live ? "mb_next_down" : n);
+        lk_next_icons(live);
     } else {
         for (i = 0; i < 5; ++i) {
             snprintf(name, sizeof name, "style:%s:bg_image", state[i]);
@@ -617,22 +635,21 @@ static void lk_blur_setup(void) {
 void lockscreen_surface_refresh(void) {
     int want;
     if (!lk.win || !lk.mini || !lk.card) return;
-    want = pal_matte() ? (pal_light() ? 3 : 2) : 1;
+    want = pal_matte_player() ? 2 : 1;
     if (lk.surface == want) return;
-    if (want >= 2) {
+    if (want == 2) {
         mb_blur_free(&lk.bl);
-        pal_surface_style(lk.card, "mb_matte", "mb_matte");
+        pal_surface_style(lk.card, "lk_card_matte", "lk_card_matte");
     } else {
         if (lk.surface) pal_surface_style(lk.card, "mb_glass", "mb_glass");
         lk_blur_setup();
     }
-    /* The wallpaper window is exempt from automatic text flipping. Match
-     * the mini-card's light plate explicitly, without relighting the clock. */
-    if (want == 3 || lk.surface == 3) {
-        lk_str(lk.title, "text_color", want == 3 ? "#161616" : "#FFFFFF");
-        lk_str(lk.artist, "text_color", want == 3 ? "#424247" : LK_ARTIST_RGB);
+    if (lk.surface || want == 2) {
+        lk.surface = want;
+        if (lk.playing >= 0) lk_play_look(lk.playing);
+        lk_next_icons(!lk.radio);
+        widget_invalidate_force(lk.card, (void *)0);
     }
-    if (lk.surface || want >= 2) widget_invalidate_force(lk.card, (void *)0);
     lk.surface = want;
 }
 

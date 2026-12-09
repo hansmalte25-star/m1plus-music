@@ -47,7 +47,7 @@ def main():
     p, h, m, l, c, v = map(source, ('palette.c', 'home.c', 'minibar.c', 'lockscreen.c', 'common.c', 'viewsort.c'))
     offsets = source('offsets.inc')
     constants = '\n'.join(re.search(r'^#define ' + name + r'\s+.*$', offsets, re.M).group()
-                          for name in ('MB_HW', 'MB_HH', 'MB_R', 'EVT_BEFORE_PAINT', 'EVT_SCROLL', 'EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT', 'VS_GLASS_FMT')) + '\n'
+                          for name in ('MB_HW', 'MB_HH', 'MB_R', 'EVT_BEFORE_PAINT', 'EVT_SCROLL', 'EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT', 'VS_GLASS_FMT', 'ACC_COUNT', 'RET_OK', 'RET_REPEAT')) + '\n'
     blur_type = re.search(r'typedef struct \{\n    unsigned \*pl;.*?\} mb_blur_t;', source('minibar.h'), re.S).group() + '\n'
     with tempfile.TemporaryDirectory() as tmp:
         src = '''#include <assert.h>
@@ -61,6 +61,7 @@ def main():
 #define SET_DIR DATA_DIR "/m1plus"
 #define SURFACE_FILE SET_DIR "/appearance-surface"
 #define BG_FILE SET_DIR "/appearance-background"
+#define ACCENT_FILE SET_DIR "/appearance-accent"
 #define KILL_SD DATA_DIR "/kill-sd"
 #define KILL_DATA DATA_DIR "/kill-data"
 #define BAD_NOTE DATA_DIR "/bad"
@@ -81,47 +82,60 @@ static void count_free(void *p) { if (p) frees++; free(p); }
 #define calloc count_calloc
 #define free count_free
 '''+h[h.index('static int hm_exists'):h.index('/* Opt-in log')]+function(h,'int home_set_digit(')+function(h,'int home_off(')+'''
-struct {int read,mode;} pal={1,0};
+enum {PAL_BLACK, PAL_LIGHT, PAL_TINTED};
+static struct {int read,mode,day,on,tint_on,acc,acc_on;} pal={.read=1};
+static int day, applications;
 static void pal_load(void) {pal.read=1;}
-static int pal_light(void) {return pal.mode>=2;}
-static int pal_refresh(void) {return 0;}
-static void pal_apply(void) {}
+static int pal_day(void) {return day;}
+static void pal_apply(void) {applications++;}
 static void pal_arm(void) {}
+#define RGBW(x) (x)
+#define ROLE_PROGRESS 0
+#define ACC_NEUTRAL_WORD 0
+#define MATTE_LIGHT_ACC 55
+static unsigned pal_accent_color(int x) {return (unsigned)x;}
+static int pal_accent(void) {return pal.acc_on;}
+static unsigned pal_map(unsigned x) {return x;}
+static unsigned pal_mix(unsigned b,unsigned a,unsigned p) {(void)b;(void)p;return a;}
 void minibar_surface_refresh(void);
 void lockscreen_surface_refresh(void);
 int pal_surface_saved(void);
 int pal_matte(void);
+int pal_matte_player(void);
 void pal_surface_style(void *, const char *, const char *);
 static void pal_surface_windows(void);
-'''+function(p,'int pal_bg_set(')+p[p.index('static struct {\n    int loaded, saved;'):]+'''
+'''+''.join(function(p, sig) for sig in ('int pal_light(', 'int pal_background(', 'static int pal_refresh(',
+            'static int pal_tick(', 'int pal_bg_set(', 'int pal_accent_set('))+p[p.index('static struct {\n    int loaded, saved;'):]+'''
 '''
         # Insert widget stubs before the extracted style function.
-        stubs = '''#define LK_ARTIST_RGB "#D0D0D0"
-struct card {char images[6][24],ink[8];};
+        stubs = '''struct card {char images[6][24], icons[3][32];int sensitive;};
 static const char *const keys[6] = {"style:normal:bg_image", "style:pressed:bg_image", "style:over:bg_image", "style:focused:bg_image", "style:disable:bg_image", "style:selected:bg_image"};
 static int widget_set_prop_str(void *w,const char *key,const char *image) {
     struct card *c = w;
-    if (strstr(key,":text_color")) {strcpy(c->ink,image);return 0;}
     for (int i=0;i<6;i++) if (!strcmp(key,keys[i])) {strcpy(c->images[i],image);return 0;}
+    static const char *const ikeys[] = {"style:normal:icon", "style:over:icon", "style:pressed:icon"};
+    for (int i=0;i<3;i++) if (!strcmp(key,ikeys[i])) {strcpy(c->icons[i],image);return 0;}
     assert(0);return -1;
 }
+static void widget_set_sensitive(void *w,int live) {((struct card *)w)->sensitive=live;}
 static int widget_invalidate_force(void *w,void *r) {(void)w;(void)r;invalidations++;return 0;}
 static int widget_on(void *w,int event,int (*fn)(void*,void*),void *ctx) {
     (void)w;(void)event;(void)fn;(void)ctx;bindings++;return !fail_registration;
 }
-static struct {void *win,*card,*play,*pause,*next,*sv; int surface,blur_bound,progress_px;mb_blur_t bl;} mb;
-static struct {void *win,*card,*play,*next,*title,*artist;int mini,surface,blur_bound;mb_blur_t bl;} lk;
+static struct {void *win,*card,*play,*pause,*next,*sv; int surface,blur_bound,progress_px;unsigned progress_color;mb_blur_t bl;} mb;
+static struct {void *win,*card,*play,*next;int mini,surface,blur_bound,playing,radio;mb_blur_t bl;} lk;
 static int mb_on_before_paint(void *a,void *b) {(void)a;(void)b;return 0;}
 static int mb_on_scroll(void *a,void *b) {(void)a;(void)b;return 0;}
 static int mb_on_touch(void *a,void *b) {(void)a;(void)b;return 0;}
 static int lk_on_before_paint(void *a,void *b) {(void)a;(void)b;return 0;}
 static int lk_on_touch(void *a,void *b) {(void)a;(void)b;return 0;}
+
 '''
         src=src.replace('void pal_surface_style(void *card, const char *normal, const char *pressed) {',stubs+'\nvoid pal_surface_style(void *card, const char *normal, const char *pressed) {')
         src += function(c,'unsigned m1_isqrt(')
         for signature in ('static unsigned mb_inset(', 'static void mb_blur_init(', 'int mb_blur_alloc(', 'void mb_blur_enable(', 'void mb_blur_free(', 'static void mb_blur_setup(', 'void minibar_surface_refresh('):
             src += function(m, signature)
-        for signature in ('static void lk_str(', 'static void lk_blur_setup(', 'void lockscreen_surface_refresh('):
+        for signature in ('static const char *lk_matte_icon(', 'static void lk_play_look(', 'static void lk_next_icons(', 'static void lk_next_radio(', 'static void lk_blur_setup(', 'void lockscreen_surface_refresh('):
             src += function(l, signature)
         src += '''typedef struct {int rows;void *card;} vs_t;
 '''+function(v,'static void vs_surface(')+'''
@@ -144,37 +158,47 @@ int main(int argc, char **argv) {
             assert(!strcmp(argv[1],"read")&&reads==0);
             assert(pal_surface_saved()==wanted&&reads==1);
             for(int mode=0;mode<4;mode++) {
-                pal.mode=mode;
-                assert(pal_matte()==!wanted);
+                pal.mode=mode; pal_refresh();
+                assert(pal_matte_player()==!wanted);
+                assert(pal_matte()==(!wanted&&mode!=2));
             }
             assert(reads==1&&allocs==0&&frees==0);
         }
         return 0;
     }
-    struct card a={0},b={0},menu={0},title={0},artist={0};
+    struct card a={0},b={0},play={0},next={0},menu={0};
     vs_t v={5,&menu};
     assert(pal_surface_saved()==0 && reads==1);
     for(int i=0;i<1000;i++)assert(pal_surface_saved()==0);
     assert(reads==1);
     assert(pal_matte());
-    for(int mode=0;mode<4;mode++) {pal.mode=mode;assert(pal_matte());}
-    pal.mode=0;
+    for(int mode=0;mode<4;mode++) {
+        pal.mode=mode; pal_refresh(); assert(pal_matte_player() && pal_matte()==(mode!=2));
+    }
+    pal.mode=0; pal_refresh();
     file(KILL_SD,"");assert(!pal_matte());unlink(KILL_SD);
     file(KILL_DATA,"");assert(!pal_matte());unlink(KILL_DATA);
     file(BAD_NOTE,"");assert(!pal_matte());unlink(BAD_NOTE);
     assert(pal_matte());
     mb.win=mb.card=&a;mb.play=mb.pause=mb.next=mb.sv=&a;
-    lk.win=lk.card=&b;lk.play=lk.next=&b;lk.mini=1;lk.title=&title;lk.artist=&artist;
+    lk.win=lk.card=&b;lk.play=&play;lk.next=&next;lk.mini=1;lk.playing=0;next.sensitive=1;
     minibar_surface_refresh();lockscreen_surface_refresh();
-    style_is(&a,"mb_matte","mb_matte_down");style_is(&b,"mb_matte","mb_matte");
+    style_is(&a,"mb_matte","mb_matte_down");style_is(&b,"lk_card_matte","lk_card_matte");
     assert(!mb.bl.on&&!lk.bl.on&&allocs==0&&bindings==0);
+    assert(!strcmp(play.icons[0],"lk_card_mb_play")&&!strcmp(play.icons[2],"lk_card_mb_play_down"));
+    assert(!strcmp(next.icons[0],"lk_card_mb_next")&&next.sensitive==1);
+    lk.playing=1;lk_play_look(1);assert(!strcmp(play.icons[0],"lk_card_mb_pause"));
+    lk.radio=1;lk_play_look(1);lk_next_radio(0);
+    assert(!strcmp(play.icons[0],"lk_card_mb_stop")&&!strcmp(next.icons[0],"lk_card_mb_next_off")&&!next.sensitive);
+    lk.radio=0;lk.playing=0;lk_play_look(0);lk_next_radio(1);
     vs_surface(&v);style_is(&menu,"vs_matte5","vs_matte5");
     assert(pal_surface_set(1)==1&&pal_surface_saved()==1);
     style_is(&a,"mb_glass","mb_glass_down");style_is(&b,"mb_glass","mb_glass");
     assert(mb.bl.on&&lk.bl.on&&allocs==2&&bindings==21);
+    assert(!strcmp(play.icons[0],"mb_play")&&!strcmp(next.icons[0],"mb_next")&&next.sensitive);
     vs_surface(&v);style_is(&menu,"vs_glass5","vs_glass5");
     int first_bindings=bindings,first_reads=reads;
-    for(int i=0;i<30;i++) {
+    for(int i=0;i<100;i++) {
         assert(pal_surface_set(0)==0);assert(!mb.bl.pl&&!lk.bl.pl&&!mb.bl.on&&!lk.bl.on);
         assert(pal_surface_set(1)==1);assert(mb.bl.pl&&lk.bl.pl&&mb.bl.on&&lk.bl.on);
     }
@@ -185,14 +209,23 @@ int main(int argc, char **argv) {
     assert(rmdir(SURFACE_FILE ".tmp")==0);
     assert(pal_surface_set(-1)==-1&&pal_surface_set(2)==-1);
     assert(pal_surface_set(0)==0&&allocs==frees);
-    for(int mode=1;mode<4;mode++) {
-        int now=allocs;
-        assert(pal_bg_set(mode)==mode&&!mb.bl.on&&!lk.bl.on&&allocs==now);
-        style_is(&a,"mb_matte","mb_matte_down");style_is(&b,"mb_matte","mb_matte");
-        if(mode>=2)assert(!strcmp(title.ink,"#161616")&&!strcmp(artist.ink,"#424247"));
-    }
+    assert(pal_bg_set(1)==1&&!mb.bl.on&&!lk.bl.on); /* Tinted + Neutral is effective Black. */
+    mb.progress_px=65;
+    int color_paints=invalidations;
+    assert(pal_accent_set(1)==1&&!mb.bl.on&&!lk.bl.on&&pal_matte());
+    assert(mb.progress_px==65&&mb.progress_color==1&&invalidations==color_paints+1);
+    assert(pal_accent_set(0)==0&&!mb.bl.on&&!lk.bl.on);
+    assert(pal_bg_set(3)==3&&!mb.bl.on&&!lk.bl.on); /* Auto at night. */
+    day=1; int applied=applications; pal_tick(NULL);
+    assert(applications==applied+1&&!mb.bl.on&&!lk.bl.on&&!pal_matte()&&pal_matte_player());
+    pal_tick(NULL); assert(applications==applied+1);
+    vs_surface(&v);style_is(&menu,"vs_glass5","vs_glass5");
+    style_is(&a,"mb_matte","mb_matte_down");style_is(&b,"lk_card_matte","lk_card_matte");
+    day=0; pal_tick(NULL);
+    assert(applications==applied+2&&!mb.bl.on&&!lk.bl.on);
+    assert(pal_bg_set(2)==2&&!mb.bl.on&&!lk.bl.on&&!pal_matte()&&pal_matte_player());
     assert(pal_bg_set(0)==0&&!mb.bl.on&&!lk.bl.on);
-    assert(!strcmp(title.ink,"#FFFFFF")&&!strcmp(artist.ink,LK_ARTIST_RGB));
+    assert(bindings==first_bindings&&allocs==frees);
     file(MB_BLUR_OFF,"");assert(pal_surface_set(1)==1&&!mb.bl.on&&!lk.bl.on);unlink(MB_BLUR_OFF);
     assert(pal_surface_set(0)==0);
     fail_alloc=1;assert(pal_surface_set(1)==1&&!mb.bl.on&&!lk.bl.on);fail_alloc=0;
@@ -208,8 +241,8 @@ int main(int argc, char **argv) {
     /* Detached windows must not be touched. */
     mb_blur_free(&mb.bl);mb_blur_free(&lk.bl);mb.win=lk.win=NULL;
     paints=invalidations;assert(pal_surface_set(0)==0&&invalidations==paints&&allocs==frees);
-    puts("PASS: cached selection (1000 reads, one file open), real atomic saves, invalid values, guard and background fallbacks");
-    puts("PASS: 30 Matte/Frosted cycles, six widget states, both resident bars, reopened sort menu, no duplicate registrations or live blur allocations after cleanup");
+    puts("PASS: cached selection (1000 reads, one file open), real atomic saves, invalid values, guard, effective Black, accent and Auto transitions, background fallbacks");
+    puts("PASS: 100 Matte/Frosted cycles, six widget states, both resident bars, reopened sort menu, no duplicate registrations or live blur allocations after cleanup");
     puts("PASS: failed save, missing/invalid setting reload, blur kill switch, allocation/registration failure, detached-window no-op");
     printf("Host counters: %d blur allocations, %d frees, %d registration attempts, %d invalidations\\n",allocs,frees,bindings,invalidations);
     return 0;

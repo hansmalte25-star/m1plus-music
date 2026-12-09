@@ -75,6 +75,7 @@ static struct {
     mb_art_t art; /* the cover (shared with the lock screen's bar), its /tmp file hash and settle ticks */
     int surface; /* 0 unstyled, 1 Frosted, 2 Matte */
     int progress_px; /* cached Matte progress; updated only by the existing page timer */
+    unsigned progress_color; /* refreshed with the surface, never computed in paint */
     int blur_bound; /* 0 unattempted, 1 registered, -1 refused */
     mb_blur_t bl; /* the backdrop blur (shared with the lock screen's bar): the plane, allowed, partial frame */
     int recent_pending; /* dark album changes need publishing when the screen is lit */
@@ -269,7 +270,7 @@ static void mb_settle(void *t) {
     if (mb_art_settle(&mb.art, mb.win, t)) widget_invalidate_force(mb.card, (void *)0);
 }
 
-/* Matte progress uses the pinned stock time API outside paint. Invalid or implausibly
+/* Matte progress uses the same stock time API as Now Playing outside paint. Invalid or implausibly
  * large durations are ignored; multiplication stays within signed int range. */
 static int mb_progress_width(int elapsed, int total) {
     if (elapsed < 0 || total <= 0 || total > 0x7fffffff / MB_TEXT_W) return 0;
@@ -277,13 +278,18 @@ static int mb_progress_width(int elapsed, int total) {
     return elapsed * MB_TEXT_W / total;
 }
 
-static void mb_progress_update(void) {
-    int elapsed = 0, total = 0, width = 0;
-    if (mb.surface == 2 && !mb.radio && mclGetPlayTime(&elapsed, &total)) width = mb_progress_width(elapsed, total);
+static void mb_progress_set(int width) {
     if (width != mb.progress_px) {
         mb.progress_px = width;
         widget_invalidate_force(mb.card, (void *)0);
     }
+}
+
+static void mb_progress_update(void) {
+    int elapsed = 0, total = 0, width = 0;
+    if (mb.surface == 2 && !mb.radio && get_playtimeandlength(&elapsed, &total) == 1)
+        width = mb_progress_width(elapsed, total);
+    mb_progress_set(width);
 }
 
 /* The card's own EVT_AFTER_PAINT, in the card's coordinates: resident cover and cached progress. */
@@ -293,7 +299,7 @@ static int mb_on_paint(void *ctx, void *e) {
     if (!canvas || !mb.win || !mb.shown) return RET_OK;
     mb_art_paint(&mb.art, canvas);
     if (mb.surface == 2 && !mb.radio && mb.progress_px > 0) {
-        canvas_set_fill_color(canvas, pal_matte_progress());
+        canvas_set_fill_color(canvas, mb.progress_color);
         canvas_fill_rect(canvas, MB_TEXT_X, MB_H - 5, mb.progress_px, 2);
     }
     return RET_OK;
@@ -588,6 +594,7 @@ static void mb_work_radio(void) {
     key |= !key;
     if (!mb.radio) { /* from local to radio: nothing of the track stays */
         mb.radio = 1;
+        mb_progress_set(0); /* never read local playback time while radio owns the bar */
         mb.key = mb.rkey = 0;
         mb.art.settle = 0;
         mb_next_look(0); /* a live station has no next: the button stays, greyed and inert */
@@ -621,6 +628,7 @@ static void mb_work_radio(void) {
 static void mb_work(void) {
     void *t;
     unsigned key;
+    int changed;
     if (mb_radio_active()) {
         mb_work_radio();
         return;
@@ -644,7 +652,9 @@ static void mb_work(void) {
         return;
     }
     key = mb_track_key(t);
-    if (!mb.shown || key != mb.key) {
+    changed = !mb.shown || key != mb.key;
+    if (changed) {
+        mb_progress_set(0); /* the time API may still report the previous track on this invocation */
         mb.key = key;
         mb_labels(t);
         mb_cover(t, 1);
@@ -656,7 +666,7 @@ static void mb_work(void) {
         mb_show();
     }
     mb_glyph();
-    mb_progress_update();
+    if (!changed) mb_progress_update();
     if (mb.bl.fix) { /* a frame under the pill was partial: the whole pill again, so the blur is not seamed */
         mb.bl.fix = 0;
         widget_invalidate_force(mb.card, (void *)0);
@@ -804,10 +814,19 @@ static void mb_blur_setup(void) {
 }
 
 void minibar_surface_refresh(void) {
-    int want;
+    int want, old;
+    unsigned color;
     if (!mb.win || !mb.card) return;
-    want = pal_matte() ? 2 : 1;
-    if (mb.surface == want) return;
+    want = pal_matte_player() ? 2 : 1;
+    color = want == 2 ? pal_matte_progress() : 0;
+    old = mb.surface;
+    if (old == want) {
+        if (mb.progress_color != color) {
+            mb.progress_color = color;
+            if (mb.progress_px > 0) widget_invalidate_force(mb.card, (void *)0);
+        }
+        return;
+    }
     if (want == 2) {
         mb_blur_free(&mb.bl);
         pal_surface_style(mb.card, "mb_matte", "mb_matte_down");
@@ -815,9 +834,10 @@ void minibar_surface_refresh(void) {
         if (mb.surface) pal_surface_style(mb.card, "mb_glass", "mb_glass_down");
         mb_blur_setup();
     }
-    if (mb.surface || want == 2) widget_invalidate_force(mb.card, (void *)0);
     mb.surface = want;
+    mb.progress_color = color;
     mb.progress_px = 0;
+    if (old || want == 2) widget_invalidate_force(mb.card, (void *)0);
 }
 
 /* The Home instance of the menu is up (patch/home.c, after the list took the whole window). */

@@ -184,8 +184,47 @@ def rgb_of(word): return (word & 255, word >> 8 & 255, word >> 16 & 255)
 def word_of(rgb): return 0xff000000 | rgb[0] | rgb[1] << 8 | rgb[2] << 16
 
 
+def playback_time_abi(ctx):
+    """Run the actual stock MIPS wrapper, with its queue and player dependencies mocked."""
+    expect = ctx.expect
+    addr, end = 0x4e09c8, 0x4e0b50
+    stock, build = stock_demo_bytes(), built_demo_bytes()
+    a, b = pod.fileoff(stock, addr), pod.fileoff(build, addr)
+    expect(pod.FUNCTIONS['get_playtimeandlength'] == ('int', 'int *, int *', addr)
+           and stock[a:a + end - addr] == build[b:b + end - addr],
+           'queue-aware playback-time wrapper is the pinned stock MIPS function')
+    m = Machine().count()
+    m.handlers.pop(addr)
+    m.handlers[0x747840] = 'deque_size'  # demo's dynamic stubs; the device resolves them to libawtk
+    m.handlers[0x746f00] = 'deque_at'
+    cue = [0]
+    def cue_flag(u, _addr, _size, _data):
+        u.reg_write(UC_MIPS_REG_V0, cue[0])
+        u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+    m.u.hook_add(UC_HOOK_CODE, cue_flag, begin=0x5d6158, end=0x5d6158)
+    e, d = m.alloc(4), m.alloc(4)
+    row = m.record()
+    for position in (-1, 1, 0):
+        m.play([row], position)
+        m.play_time = (42, 100)
+        m.setword(e, 900); m.setword(d, 901)
+        r = m.call(addr, a0=e, a1=d, count=2000000) & 0xffffffff
+        want = (1, 42, 100) if position == 0 else (0xffffffff, 900, 901)
+        expect((r, m.word(e), m.word(d)) == want, f'position {position}: return and both out-parameters are stock')
+    cue[0] = 1
+    m.setword(row + O['REC_CUE_START'], 12)
+    m.setword(row + O['REC_CUE_END'], 87)
+    m.play_time = (23, 100)
+    expect(m.call(addr, a0=e, a1=d, count=2000000) == 1 and (m.word(e), m.word(d)) == (11, 75),
+           'CUE returns track-relative seconds and duration rather than full-image time')
+    m.play_time = (0, 0)
+    expect(m.call(addr, a0=e, a1=d, count=2000000) == 1 and (m.word(e), m.word(d)) == (0, 0),
+           'return 1 with no positive duration is valid stock output, but does not permit a progress bar')
+
+
 def run(ctx):
     expect = ctx.expect
+    playback_time_abi(ctx)
     raw = os.path.join(WORK, 'rootfs', 'release/assets/default/raw')
     menu_asset = os.path.join(raw, 'ui', 'm1plus_menu.bin')
 

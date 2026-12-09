@@ -34,10 +34,19 @@ def pane(width, height, radius, *, pressed=False, top_only=False):
     return result
 
 
+# Separate cache names for the lock screen; the existing LIGHT_KEEP prefix lk_card keeps them dark/white.
+LOCK_ICONS = tuple('mb_' + name for name in ('play', 'play_down', 'pause', 'pause_down', 'stop', 'stop_down',
+                                              'next', 'next_down', 'next_off'))
+
+
+def lock_icon_names():
+    return ['lk_card_' + name for name in LOCK_ICONS]
+
+
 def asset_names():
     return (['mb_matte', 'mb_matte_down']
             + [f'matte_sheet{rows}' for rows in range(1, 9)]
-            + [f'vs_matte{rows}' for rows in range(1, 8)])
+            + [f'vs_matte{rows}' for rows in range(1, 8)] + ['lk_card_matte'])
 
 
 def assets():
@@ -50,6 +59,7 @@ def assets():
         result[f"matte_sheet{rows}"] = pane(320, rows * 50, 18, top_only=True)
     for rows in range(1, 8):
         result[f"vs_matte{rows}"] = pane(72, rows * 50, 14)
+    result["lk_card_matte"] = result["mb_matte"].copy()
     return result
 
 
