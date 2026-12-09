@@ -706,10 +706,14 @@ def card_tests(ctx):
     # ---- the mix lives on the card (CARD_DIR): not mounted, the directory missing, a card swap
     m = fresh(wd, mixfile=ymix, start=False); m.card_mounted = False; m.start_dm()
     expect(not m.up(), 'the card is not mounted: a mix file under the mount point is not read, the section stays hidden')
-    run_job(m, after=32000)  # let the bounded late-mount retry expire
+    m.clock = 45000
+    m.call(PSYMS['dm_tick'], count=2000000)
+    expect(('timer_add', PSYMS['dm_tick'], 10000) in m.calls, 'a mount delayed beyond 30 seconds uses the slow retry')
     expect(not written(m, [m.calls]) and not [c for c in m.calls if c[0] in ('loadLocalClassList', 'open') and (c[0] == 'loadLocalClassList' or c[1].startswith(CARD_DIR))],
            f'... no job starts, nothing is written or opened under the card ({[c for c in m.calls if c[0] in ("open", "mkdir", "rename")]})')
-    m = fresh(wd, start=False); m.card_mounted = False; m.start_dm(); put_tones(m, songs, picks, mdl); run_job(m, after=32000)
+    m = fresh(wd, start=False); m.card_mounted = False; m.start_dm(); put_tones(m, songs, picks, mdl)
+    m.clock = 45000
+    m.call(PSYMS['dm_tick'], count=2000000)
     expect(not m.up() and MIX not in m.fs and not written(m, [m.calls]) and CARD_DIR not in m.dirs, 'no card and no mix: nothing is made, nothing written, no directory, no crash')
     m.card_mounted = True; m.fire(EVT_FG)
     expect(not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'a card back in does nothing until the menu is opened again')
@@ -717,7 +721,7 @@ def card_tests(ctx):
     late = fresh(wd, mixfile=today_mix, start=False); late.card_mounted = False; late.start_dm()
     late.clock = 2000; late.call(PSYMS['dm_tick'], count=2000000)
     expect(not late.up() and 'timer_add' in late.names() and not written(late, [late.calls]), 'Home waits briefly for the card without writing')
-    late.card_mounted = True; late.clock = START_MS + 1000; late.ticks(limit=600)
+    late.card_mounted = True; late.clock = 55000; late.ticks(limit=600)
     expect(late.up() and late.fs[MIX] == today_mix and MIX not in written(late, late.tick_log)
            and not [c for calls in late.tick_log for c in calls if c[0] == 'loadLocalClassList'],
            'late mount restores the same-day tracks, never replacing them with a new mix')
