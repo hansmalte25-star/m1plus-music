@@ -74,6 +74,7 @@ static struct {
     unsigned key; /* the track the labels and the cover were made for, 0 none */
     mb_art_t art; /* the cover (shared with the lock screen's bar), its /tmp file hash and settle ticks */
     int surface; /* 0 unstyled, 1 Frosted, 2 Matte */
+    int progress_px; /* cached Matte progress; updated only by the existing page timer */
     int blur_bound; /* 0 unattempted, 1 registered, -1 refused */
     mb_blur_t bl; /* the backdrop blur (shared with the lock screen's bar): the plane, allowed, partial frame */
     int recent_pending; /* dark album changes need publishing when the screen is lit */
@@ -123,6 +124,7 @@ static void mb_pause_look(int stop) {
 static void mb_hide(void) {
     if (!mb.shown) return;
     mb.shown = 0;
+    mb.progress_px = 0;
     mb.key = 0;
     mb.art.fkey = 0;
     mb.rkey = 0;
@@ -267,12 +269,34 @@ static void mb_settle(void *t) {
     if (mb_art_settle(&mb.art, mb.win, t)) widget_invalidate_force(mb.card, (void *)0);
 }
 
-/* The card's own EVT_AFTER_PAINT, in the card's coordinates: the resident cover. Nothing is decoded here. */
+/* Matte progress uses the pinned stock time API outside paint. Invalid or implausibly
+ * large durations are ignored; multiplication stays within signed int range. */
+static int mb_progress_width(int elapsed, int total) {
+    if (elapsed < 0 || total <= 0 || total > 0x7fffffff / MB_TEXT_W) return 0;
+    if (elapsed >= total) return MB_TEXT_W;
+    return elapsed * MB_TEXT_W / total;
+}
+
+static void mb_progress_update(void) {
+    int elapsed = 0, total = 0, width = 0;
+    if (mb.surface == 2 && !mb.radio && mclGetPlayTime(&elapsed, &total))
+        width = mb_progress_width(elapsed, total);
+    if (width != mb.progress_px) {
+        mb.progress_px = width;
+        widget_invalidate_force(mb.card, (void *)0);
+    }
+}
+
+/* The card's own EVT_AFTER_PAINT, in the card's coordinates: resident cover and cached progress. */
 static int mb_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     (void)ctx;
-    if (!canvas || !mb.win || !mb.art.bmp || !mb.shown) return RET_OK;
+    if (!canvas || !mb.win || !mb.shown) return RET_OK;
     mb_art_paint(&mb.art, canvas);
+    if (mb.surface == 2 && !mb.radio && mb.progress_px > 0) {
+        ui_fill_color(canvas, 0xfffeffffu); /* ROLE_PROGRESS, native RGBA */
+        canvas_fill_rect(canvas, MB_TEXT_X, MB_H - 5, mb.progress_px, 2);
+    }
     return RET_OK;
 }
 
@@ -633,6 +657,7 @@ static void mb_work(void) {
         mb_show();
     }
     mb_glyph();
+    mb_progress_update();
     if (mb.bl.fix) { /* a frame under the pill was partial: the whole pill again, so the blur is not seamed */
         mb.bl.fix = 0;
         widget_invalidate_force(mb.card, (void *)0);
@@ -793,6 +818,7 @@ void minibar_surface_refresh(void) {
     }
     if (mb.surface || want == 2) widget_invalidate_force(mb.card, (void *)0);
     mb.surface = want;
+    mb.progress_px = 0;
 }
 
 /* The Home instance of the menu is up (patch/home.c, after the list took the whole window). */
