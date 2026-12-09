@@ -29,6 +29,7 @@ def side(work, loc='en_US'):
     """A Side for `loc`; the Daily Mix texts are in the built table (pod_i18n.DAILY_KEYS)."""
     s = PI.Side(work, True, loc); s.mark = lambda *a: None
     s.daily_font = os.path.join(work, RAW, 'fonts', 'default.ttf')
+    s.daily_images = os.path.join(work, RAW, 'images', 'xx')
     s.ttf = Ttf(s.daily_font)
     return s
 
@@ -45,18 +46,18 @@ def disc(pressed=False):
 
 def card_image(s, tones, seed=SEED, loc='en_US', names=ARTISTS, pressed=False):
     """The reference card and real native button assets, in device coordinates."""
-    out = Image.open(os.path.join(M.PNG, 'dm_home.png')).convert('RGBA')
+    out = Image.open(os.path.join(s.daily_images, 'dm_home.png')).convert('RGBA')
     ImageDraw.Draw(out).text((D.DM_HOME_SUB_X - D.DM_X, D.DM_HOME_SUB_Y + D.DM_HOME_SUB_H // 2 - D.DM_HOME_TOP),
                              D.DM_HOME_SUBTITLE, fill='#C7C7CA',
                              font=ImageFont.truetype(s.daily_font, D.DM_HOME_SUB_PX), anchor='lm')
     for _, name, x in D.DM_HOME_BUTTONS:
         suffix = '_down' if pressed and name == 'shuffle' else ''
-        icon = Image.open(os.path.join(M.PNG, 'dm_home_' + name + suffix + '.png')).convert('RGBA')
+        icon = Image.open(os.path.join(s.daily_images, 'dm_home_' + name + suffix + '.png')).convert('RGBA')
         out.alpha_composite(icon, (x, D.DM_HOME_BUTTON_Y))
     return out
 
 
-def work_images(s): return M.PNG
+def work_images(s): return s.daily_images
 
 
 def section_image(s, tones, seed=SEED, loc='en_US', names=ARTISTS, busy=False):

@@ -381,6 +381,9 @@ def asset_tests(ctx):
     card = sec.find('pod_dm_card')
     expect((card.x, card.y, card.w, card.h) == (12, D.DM_HOME_TOP, 296, D.DM_HOME_H) and card.get('style:normal:bg_image') == 'dm_home', 'the reference background')
     from PIL import Image
+    with Image.open(os.path.join(raw, 'images', 'xx', 'dm_home.png')) as background:
+        expect(background.crop((8, 43, 206, 57)).convert('RGB').getbbox() is None,
+               'the built artwork contains no baked-in German subtitle under the native label')
     for name, icon, x in D.DM_HOME_BUTTONS:
         w = sec.find(name)
         asset = 'dm_home_' + icon
