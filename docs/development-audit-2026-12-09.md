@@ -30,3 +30,9 @@ Scope: preliminary independent audit of `fix/hardware-feedback-v1` at `037cf139e
 - Cover thumbnails: Songs and queue vs Search/Now Playing; rapid scroll, no stale negative cache.
 - Search: cold first key visually <=100 ms measured by high-frame-rate recording; preserve all typed characters, sorting and pinyin.
 - Matte/Frosted switching, 8 accents, crash guard and kill switch, touch/navigation, lock screen, status/queue battery styles; audio/EQ unaffected.
+
+## CI diagnostic follow-up
+
+- Workflow run `48086416991` (head `aa3dfc03...`) reports workflow conclusion `failure`, while job `147593719265` (`build`) is actually `cancelled`; job steps endpoint returned an empty list. Download of job logs returned `404 BlobNotFound`. Root cause cannot be established from those results.
+- The supplied 55-page `M1Plus-Music-User-Guide.pdf` was opened locally; cover states `Version 1.12.0`. It was not treated as source for unverified runtime behavior.
+- Attempted targeted regression via `python test/hardware_feedback.py` on the locally supplied main archive failed because the test is only on the newer hardware-feedback branch, not in the dated main archive. No regression pass may be claimed.
