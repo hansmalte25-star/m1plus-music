@@ -45,6 +45,17 @@ class BatteryArt(unittest.TestCase):
             prev = now
         self.assertEqual(prev.getbbox(), (3, 3, 22, 11))
 
+    def test_native_geometry(self):
+        from PIL import ImageChops
+        self.assertEqual(A._dot_mask(3).getbbox(), (1, 0, 27, 14))
+        self.assertEqual(A._fill_rim().getbbox(), (0, 1, 27, 13))
+        for i, bounds in enumerate(((5, 4, 9, 10), (10, 4, 13, 10), (15, 4, 18, 10))):
+            self.assertEqual(ImageChops.subtract(A._dot_mask(i + 1), A._dot_mask(i)).getbbox(), bounds)
+        area = lambda p: sum(A._fill_mask(p).get_flattened_data()) / 255
+        full = area(100)
+        for p in range(101):
+            self.assertLess(abs(area(p) - full * p / 100), 0.6, p)
+
     def test_colors(self):
         for p in range(101):
             self.assertEqual(A.color(p, False), A.LOW if p < 20 else A.NORMAL)
