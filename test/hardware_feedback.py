@@ -82,7 +82,8 @@ static int picker_open_list(int cls,void*p,unsigned n,const unsigned char*sel){s
 """+fn('dailymix.c','dm_add_playlist')+fn('dailymix.c','dm_on_playlist')
 main='''int main(void){
  dm.win=&dm;dm.on=dm.fg=1; now=100; dm_kick();assert(delay==1000);assert(!starts);
- mounted=1;saved=1;now=8000;dm_tick(0);assert(dm.have&&dm.restore_tried&&dm.shown&&reads==1&&!starts);
+ now=45000;dm_tick(0);assert(dm.timer&&delay>=5000&&!starts&&!reads);
+ mounted=1;saved=1;now+=delay;dm_tick(0);assert(dm.have&&dm.restore_tried&&dm.shown&&reads==1&&!starts);
  dm_tick(0);assert(!dm.load&&!starts);dm_tick(0);assert(!starts&&reads==1);puts("PASS: late mount restores saved mix before generation; no same-day job");
  dm.job=&job;job.manual=0;dm_on_remix(0,0);assert(cancels==1&&busy&&dm_regen_req&&dm.timer);
  dm_tick(0);assert(job.manual&&starts==1&&!dm_regen_req);dm_on_remix(0,0);assert(cancels==1);puts("PASS: Remix replaces automatic job; repeated manual tap coalesced");

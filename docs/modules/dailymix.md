@@ -128,7 +128,7 @@ and never at boot:
 - Every list is checked at every tick (handle, size, first and last record). Another list loaded
   in between ends the job. The menu going to the background drops it, and it restarts from the top.
 - **Entry:** `home_menu_opened` calls `dailymix_start`, which reads the mix file and registers
-  events. If no mix was loaded, the timer tries again when storage and the boot guard are ready, before any automatic generation. A missing mount is polled for at most 30 seconds; returning to Home can resume the check. The art file is read `DM_FIRST_MS` later and a mix is made no earlier than
+  events. If no mix was loaded, the timer tries again when storage and the boot guard are ready, before any automatic generation. While Home is in front, a missing mount is checked once a second for 30 seconds and every ten seconds thereafter. Leaving Home stops the timer. The art file is read `DM_FIRST_MS` later and a mix is made no earlier than
   `DM_START_MS` after that.
 - Job tables are `calloc`ed and freed when the job ends or fails; a refused allocation ends the
   job and the day is not tried again.

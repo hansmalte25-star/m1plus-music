@@ -1534,8 +1534,10 @@ static void dm_add_playlist(void) {
         }
     }
     if (np) dm_rows_done(); /* release the query's temporary rows before opening another page */
-    if (!n) pod_toast(TR("Storage unavailable"));
-    else if (picker_open_list(CLASS_ALL_SONGS, list, n, sel) < 0) pod_toast(TR("Failed"));
+    if (!n)
+        pod_toast(TR("Storage unavailable"));
+    else if (picker_open_list(CLASS_ALL_SONGS, list, n, sel) < 0)
+        pod_toast(TR("Failed"));
     if (list) deque_destroy(list);
 }
 
@@ -1569,8 +1571,14 @@ static int dm_on_remix(void *ctx, void *e) {
     (void)e;
     if (!dm.win || !dm.fg || !dm.shown || !dm.on) return RET_OK;
     dm.down = 0;
-    if (!m1_card_mounted()) { pod_toast(TR("Storage unavailable")); return RET_OK; }
-    if (!dm_today()) { pod_toast(TR("Failed")); return RET_OK; }
+    if (!m1_card_mounted()) {
+        pod_toast(TR("Storage unavailable"));
+        return RET_OK;
+    }
+    if (!dm_today()) {
+        pod_toast(TR("Failed"));
+        return RET_OK;
+    }
     if (dm.job && dm.job->manual) return RET_OK; /* coalesce a repeated tap */
     dm_job_cancel(); /* replace an automatic or art-only job, not the committed mix */
     dm.load = 0;
@@ -1649,8 +1657,8 @@ static void dm_kick(void) {
     else if (dm_need()) {
         waited = (unsigned)time_now_ms() - dm.t0;
         ms = waited >= DM_START_MS ? DM_TICK_MS : DM_START_MS - waited; /* never inside the boot guard's window */
-    } else if (dm.on && !dm.have && !dm.restore_tried && (unsigned)time_now_ms() - dm.t0 < 30000u)
-        ms = 1000; /* bounded retry for a card that mounts after Home starts */
+    } else if (dm.on && !dm.have && !dm.restore_tried)
+        ms = (unsigned)time_now_ms() - dm.t0 < 30000u ? 1000u : 10000u;
     else
         return;
     if (!m1_screen_lit() && ms < POD_DARK_MS) ms = POD_DARK_MS;
@@ -1665,8 +1673,7 @@ static void dm_work(void) {
     }
     /* Retry the saved mix after storage and the boot guard are ready, before any
      * automatic generation can overwrite it. A failed parse still permits a fresh mix. */
-    if (dm.on && !dm.have && !dm.restore_tried &&
-        (unsigned)time_now_ms() - dm.t0 >= DM_START_MS && m1_card_mounted()) {
+    if (dm.on && !dm.have && !dm.restore_tried && (unsigned)time_now_ms() - dm.t0 >= DM_START_MS && m1_card_mounted()) {
         dm.restore_tried = 1;
         if (dm_load()) {
             dm.have = 1;
