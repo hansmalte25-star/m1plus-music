@@ -33,8 +33,10 @@ def sections(module):
 
 
 PATCH = {m: [f'patch:{m}/{s}' for s in sections(m)] or [f'patch:{m}'] for m in MODULES}
-LIGHT = ['tools', 'docs', 'cdefs', 'consts', 'coverflow', 'awtk_fill']
-TREE_TESTS = ('demo_diff', 'webapi')   # tests that read the built tree
+MATTE_HOST = ('matte_assets', 'matte_progress', 'theme_runtime')
+MATTE_TREE = ('theme_picker', 'theme_preview')
+LIGHT = ['tools', 'docs', 'cdefs', 'consts', 'coverflow', 'awtk_fill', *MATTE_HOST]
+TREE_TESTS = ('demo_diff', 'webapi', *MATTE_TREE)   # tests that read the built tree
 ALL_TESTS = LIGHT + list(TREE_TESTS) + [t for m in MODULES for t in PATCH[m]]
 
 
@@ -73,6 +75,10 @@ def parse_tests(spec):
 def test_cmd(name, stock, tree=None):
     py = [sys.executable, '-I']
     if name in ('tools', 'docs', 'cdefs', 'consts', 'coverflow'): return py + [os.path.join(TEST, name + '.py')]
+    if name in MATTE_HOST: return py + [os.path.join(TEST, name + '.py')]
+    if name in MATTE_TREE:
+        font = Path(tree) / 'rootfs/release/assets/default/raw/fonts/default.ttf'
+        return py + [os.path.join(TEST, name + '.py'), '--font', str(font)]
     if name == 'awtk_fill': return py + [os.path.join(TEST, 'awtk_fill.py'), stock]
     if name == 'webapi': return py + [os.path.join(TEST, 'webapi.py'), str(tree), stock]
     if name == 'demo_diff':

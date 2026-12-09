@@ -27,6 +27,7 @@
 #include "palette.h"
 #include "entries.h"
 #include "podcasts.h"
+#include "minibar.h"
 
 static struct {
     int read; /* the setting has been read */
@@ -100,6 +101,7 @@ static const unsigned acc_word[ACC_COUNT] = {
 };
 
 static void pal_load(void);
+static void pal_surface_windows(void);
 static int pal_cover_page(void);
 
 unsigned pal_accent_color(int index) { return index > 0 && index < ACC_COUNT ? acc_word[index] : ACC_NEUTRAL_WORD; }
@@ -267,11 +269,14 @@ int pal_bg_mode(void) {
 }
 
 int pal_bg_set(int mode) {
+    int changed;
     if (mode < 0 || mode > 3) return -1;
     if (!pal.read) pal_load();
     if (home_set_digit(BG_FILE, mode, 3) < 0) return -1;
+    changed = pal.mode != mode;
     pal.mode = mode;
     if (pal_refresh()) pal_apply();
+    if (changed) pal_surface_windows(); /* Tinted + Neutral can still change the surface family. */
     pal_arm(); /* (an Off with no accent removes the timer at once: a new arm must not wait for the tick to end it) */
     return mode;
 }
@@ -681,4 +686,52 @@ static void pal_image(const char *name, void *bitmap) {
 int m1plus_image_add(void *manager, const char *name, void *bitmap) {
     if (pal_active()) pal_image(name, bitmap);
     return stock_image_add_trampoline(manager, name, bitmap);
+}
+
+/* Independent of the existing background and accent settings. Keep the
+ * legacy surfaces for Light/Tinted and recovery modes until those variants
+ * have their own contrast-verified Matte assets. */
+#define SURFACE_FILE "/mnt/data/m1plus/appearance-surface"
+static struct {
+    int loaded, saved;
+} surface __attribute__((section(".scratch")));
+
+int pal_surface_saved(void) {
+    if (!surface.loaded) {
+        surface.saved = set_read(SURFACE_FILE, '0') == '1';
+        surface.loaded = 1;
+    }
+    return surface.saved;
+}
+
+/* The two resident mini cards own their widget lifetimes; all other menus choose their
+ * image when opened. No image cache flush is needed: the two families have distinct names. */
+static void pal_surface_windows(void) {
+    minibar_surface_refresh();
+    lockscreen_surface_refresh();
+}
+
+int pal_surface_set(int mode) {
+    int old;
+    if (mode < 0 || mode > 1) return -1;
+    old = pal_surface_saved();
+    if (home_set_digit(SURFACE_FILE, mode, 1) < 0) return -1;
+    surface.saved = mode;
+    if (old != mode) pal_surface_windows();
+    return mode;
+}
+
+void pal_surface_reload(void) {
+    int old = pal_surface_saved();
+    surface.loaded = 0;
+    if (pal_surface_saved() != old) pal_surface_windows();
+}
+
+int pal_matte(void) { return !home_off() && access(BAD_NOTE, F_OK) != 0 && pal_bg_mode() == 0 && !pal_surface_saved(); }
+
+void pal_surface_style(void *card, const char *normal, const char *pressed) {
+    static const char *const keys[] = {"style:normal:bg_image",  "style:pressed:bg_image", "style:over:bg_image",
+                                       "style:focused:bg_image", "style:disable:bg_image", "style:selected:bg_image"};
+    unsigned i;
+    for (i = 0; i < sizeof keys / sizeof keys[0]; ++i) widget_set_prop_str(card, keys[i], i == 1 ? pressed : normal);
 }

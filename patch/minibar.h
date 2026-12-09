@@ -41,6 +41,10 @@ void mb_blur_enable(mb_blur_t *b); /* after every handler is registered */
 void mb_blur_paint(mb_blur_t *b, void *canvas); /* the card's EVT_BEFORE_PAINT */
 void mb_blur_free(mb_blur_t *b);
 
+/* Existing window owners refresh their surface, without touching playback or timers. */
+void minibar_surface_refresh(void);
+void lockscreen_surface_refresh(void);
+
 /* Radio mode shared by the Home mini bar and the lock screen (patch/minibar.c, patch/lockscreen.c). */
 int mb_radio_active(
     void); /* 1 while a station owns the bar/card (running, or Error/Stopped with no local track alive) */

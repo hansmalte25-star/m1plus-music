@@ -33,6 +33,7 @@
  */
 #include "offsets.inc"
 #include "stock.h"
+#include "palette.h"
 #include "i18n.h"
 #include "home.h"
 #include "common.h"
@@ -176,7 +177,12 @@ static void pm_arrange(void) {
     for (i = 0; i < PM_ROWS; i++)
         if (!used[i]) widget_restack(pm.row[i], k++);
     widget_resize(pm.glass, PM_DIALOG_W, h); /* the glass of the page's own height: pm_glass[set], never a crop */
-    image_base_set_image(pm.glass, pm_glass[set]);
+    if (pal_matte()) {
+        char image[24];
+        snprintf(image, sizeof image, "matte_sheet%d", h / PM_ROW_H);
+        image_base_set_image(pm.glass, image);
+    } else
+        image_base_set_image(pm.glass, pm_glass[set]);
     widget_resize(pm.dlg, PM_DIALOG_W, h);
     widget_move(pm.dlg, 0, PM_SCREEN_H - h);
     widget_resize(pm.lv, PM_DIALOG_W, h);

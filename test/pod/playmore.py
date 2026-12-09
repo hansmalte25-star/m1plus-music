@@ -48,8 +48,9 @@ class PM(pulldown.SM):
     bind_fail: the widget_on of the payload's that fails ('pod_more' / 'pod_back' / 'pod_tape' click, 'bg' to-background, 'destroy')."""
     EXTRA = pulldown.SM.EXTRA + ('stock_playmore_resume',)
 
-    def __init__(self, ui=None):
+    def __init__(self, ui=None, surface=b'1\n'):
         super().__init__(True)
+        if surface is not None: self.fs['/mnt/data/m1plus/appearance-surface'] = surface
         self.handlers[pod.PLAYMORE_INIT + 12] = 'stock_playmore_resume'
         self.handlers[0x4aa384] = 'stock_power_refresh'   # powermanager_page's static refresh: any call from OUR code is a failure (stock's own handler is modelled in switch_to)
         self.fg_bound = set()           # Power windows whose init bound EVT_WINDOW_TO_FG (0x12d) to 0x4aa58c, which calls 0x4aa384 (pinned in pod.PLAYMORE_PINS)

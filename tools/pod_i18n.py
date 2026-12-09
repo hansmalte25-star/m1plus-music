@@ -2152,6 +2152,9 @@ def lock_date(loc):
 
 
 TEXT['Subsonic'] = {loc: 'Subsonic' for loc in LOCALES}   # the product name, the same in every language (the menu row and the pages' title)
+# Theme names are product labels, also used as runtime translation keys.
+for _theme in ('Matte', 'Frosted'):
+    TEXT[_theme] = {loc: _theme for loc in LOCALES}
 TEXT['LibriVox'] = {loc: 'LibriVox' for loc in LOCALES}   # the service's name, the same in every language (the Audiobooks Library's row, the level's title, the keyboard's title)
 TEXT.update([
     _t(', %d', '，%d年', '，%d年', ', %d年', ', %d년', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d'),

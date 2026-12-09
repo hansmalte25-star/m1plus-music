@@ -520,7 +520,7 @@ def settings_tests(ctx):
     expect([(r.label, r.action, r.arg) for r in B.rows] == [('Black', P.ACT_BGSET, 0), ('Tinted', P.ACT_BGSET, 1)] and B.title == 'Background' and B.key == 'm1plus_background'
            and P.BG_VALUES == ('Black', 'Tinted') and all(P.row_kind(r) == 'check' for r in B.rows) and not [x for x in B.layout if isinstance(x, P.Note)],
            'the picker: Black and Tinted in the saved order, titled Background, a check each, no Light')
-    expect([(r.label, r.action, r.arg) for r in W.rows][:2] == [('Background', P.ACT_BG, P.BG_PAGE_INDEX), ('Accent', P.ACT_ACCENT, P.ACCENT_PAGE_INDEX)] and P.row_kind(W.rows[0]) == 'value',
+    expect([(r.label, r.action, r.arg) for r in W.rows][1:3] == [('Background', P.ACT_BG, P.BG_PAGE_INDEX), ('Accent', P.ACT_ACCENT, P.ACCENT_PAGE_INDEX)] and P.row_kind(W.rows[1]) == 'value',
            'the Appearance page: the Background value row above the Accent one (the Control Center link follows in its own card, test/pod/pdtiles.py)')
 
     def open_pick(data=None, acc=None):
@@ -550,12 +550,12 @@ def settings_tests(ctx):
     # the Appearance page shows the saved background and accent
     def values(data, acc):
         m = LM(acc=acc)
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(2)] + [f'pod_value{i}' for i in range(2)] + [f'pod_label{i}' for i in range(2)])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(W.rows))] + [f'pod_value{i}' for i in range(len(W.rows))] + [f'pod_label{i}' for i in range(len(W.rows))])}
         if data is not None: m.fs[BG_FILE] = data
         row = m.alloc(12)
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.APPEARANCE_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=6000000)
-        return [[c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'pod_value{i}']] for i in range(2)]
+        return [[c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'pod_value{i}']] for i in range(1, 3)]
     expect([values(d, a) for d, a in ((None, None), (b'1\n', b'1\n'), (b'2\n', b'6\n'), (b'7', None))] == [[['Black'], ['Neutral']], [['Tinted'], ['Red']], [['Black'], ['Champagne']], [['Black'], ['Neutral']]],
            'the Appearance rows show the saved background and accent (Black for no, invalid or Light)')
     # the assets
@@ -564,8 +564,54 @@ def settings_tests(ctx):
     expect(all(tree.find(f'pod_check{i}').get('visible') == 'false' and tree.find(f'pod_check{i}').get('sensitive') == 'false' and tree.find(f'pod_row{i}').find('pod_icon') is None for i in range(2))
            and tree.find('label_title').get('tr_text') == 'Background', 'the picker asset: two rows without a glyph, a hidden insensitive check each')
     st = awtk_ui.parse(open(os.path.join(raw, 'm1plus_appearance.bin'), 'rb').read())
-    expect(st.find('pod_row0').find('pod_icon').get('image') == 'pod_ci_contrast' and st.find('pod_value0').get('tr_text') == 'Black' and st.find('pod_row1').find('pod_icon').get('image') == 'pod_ci_palette'
-           and st.find('pod_value1').get('tr_text') == 'Neutral', 'the Appearance page asset: Background (contrast glyph, "Black") above Accent (palette glyph, "Neutral")')
+    expect(st.find('pod_row1').find('pod_icon').get('image') == 'pod_ci_contrast' and st.find('pod_value1').get('tr_text') == 'Black' and st.find('pod_row2').find('pod_icon').get('image') == 'pod_ci_palette'
+           and st.find('pod_value2').get('tr_text') == 'Neutral', 'the Appearance page asset: Background (contrast glyph, "Black") above Accent (palette glyph, "Neutral")')
+
+
+def surface_picker_tests(ctx):
+    """The native Theme picker uses the normal page dispatch and atomic setting writes."""
+    expect, P = ctx.expect, pod_pages
+    path = '/mnt/data/m1plus/appearance-surface'
+    page = P.SURFACE_PAGE
+    idx = P.page_index(page.key)
+    W = P.APPEARANCE_PAGE
+    expect([(r.label, r.action, r.arg) for r in page.rows] == [('Matte', P.ACT_SURFACESET, 0), ('Frosted', P.ACT_SURFACESET, 1)]
+           and (W.rows[0].label, W.rows[0].action, W.rows[0].arg) == ('Theme', P.ACT_SURFACE, idx), 'Appearance opens the registered two-choice picker')
+
+    def open_pick(saved=None):
+        m = LM()
+        names = ['btn_return', 'btn_backtoplayer'] + [f'pod_{k}{i}' for k in ('row', 'check') for i in range(2)]
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(names)}
+        if saved is not None: m.fs[path] = saved
+        row = m.alloc(12)
+        m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_SURFACE); m.setword(row + 8, idx)
+        m.call(PSYMS['on_row'], a0=row, count=3000000)
+        return m
+
+    def checks(m):
+        return [[c[2] for c in m.calls if c[0] == 'widget_set_visible' and c[1] == m.widgets[f'pod_check{i}']][-1] for i in range(2)]
+
+    for data, want in ((None, 0), (b'0', 0), (b'1\n', 1), (b'1', 1), (b'9', 0), (b'11', 0), (b'', 0)):
+        m = open_pick(data)
+        expect(('window_open', page.key) in m.calls and checks(m) == [int(i == want) for i in range(2)]
+               and m.fs.get(path) == data, f'opening the picker reads {data!r} without writing; check {want}')
+    m = open_pick()
+    for k in (1, 0, 1):
+        m.click(f'pod_row{k}')
+        expect(m.fs.get(path) == b'%d\n' % k and path + '.tmp' not in m.fs
+               and ('rename', path + '.tmp', path) in m.calls and checks(m) == [int(i == k) for i in range(2)], 'tap persists and updates the check')
+    m = open_pick(b'1\n'); m.fail.add(('write', path + '.tmp')); m.click('pod_row0')
+    expect(m.fs.get(path) == b'1\n' and path + '.tmp' not in m.fs
+           and not any(c[0] == 'widget_set_visible' for c in m.calls), 'failed write leaves the old preference and check')
+    for saved, want in ((None, 'Matte'), (b'1\n', 'Frosted'), (b'x', 'Matte')):
+        m = LM()
+        if saved is not None: m.fs[path] = saved
+        names = ['btn_return', 'btn_backtoplayer'] + [f'pod_{k}{i}' for k in ('row', 'value', 'label', 'switch') for i in range(len(W.rows))]
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(names)}
+        row = m.alloc(12)
+        m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.APPEARANCE_PAGE_INDEX)
+        m.call(PSYMS['on_row'], a0=row, count=6000000)
+        expect([c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value0']] == [want], 'Appearance reflects the saved Theme')
 
 
 def rgba(rgb, a=255):
@@ -841,11 +887,12 @@ def roles_tests(ctx):
     pats = {'row': (r'0x[0-9a-fA-F]{2}343333u?\b', r'#333334'), 'progress': (r'0x[0-9a-fA-F]{2}feffffu?\b', r'#FFFFFE')}
     hits = {k: [(f, m.group(0)) for f, s in srcs.items() for p in v for m in re.finditer(p, s, re.I)] for k, v in pats.items()}
     allowed_row = {'patch/offsets.inc', 'tools/mod_theme.py', 'tools/pod_search.py', 'tools/palette.py', 'patch/palette.c'}
-    allowed_prog = {'tools/mod_nowplaying.py', 'tools/palette.py', 'patch/palette.c'}
+    allowed_prog = {'tools/mod_nowplaying.py', 'tools/palette.py', 'patch/palette.c', 'patch/offsets.inc'}
     for k, p, allowed in (('pill', r'0x[0-9a-fA-F]{2}353333u?\b|#333335', {'patch/offsets.inc', 'tools/pod_ui.py', 'tools/palette.py'}), ('qpill', r'0x[0-9a-fA-F]{2}3d3a3au?\b|#3A3A3D', {'patch/offsets.inc', 'tools/pod_ui.py', 'tools/palette.py'})):
         h = sorted({f for f, s in srcs.items() for _ in re.finditer(p, s, re.I)})
         expect(set(h) <= allowed, f'in the sources the {k} role colour is only where it is defined ({h})')
     expect({f for f, _ in hits['row']} <= allowed_row and {f for f, _ in hits['progress']} <= allowed_prog, f'in the sources the role colours are only where they are defined ({hits})')
+    expect(O['ROLE_PROGRESS_RGBA'] == word(rgba(L.ROLE_PROGRESS)), 'the mini-player drawing constant uses the shared progress role')
     expect(O['LIST_PRESS'] == 0xff343333 and not [f for f, s in srcs.items() if re.search(r'LIST_PRESS\s*=|0xff333333u?', s) and f.endswith(('.c', '.h'))], 'the payload\'s own pressed rows use LIST_PRESS and no other grey spelling of it')
     # the other greys that are not roles: #333333 is the hairline, the track, the pill and the tile; nothing maps it
     expect(L.map_colour((0x33, 0x33, 0x33, 255), 'black', 'red') == (0x33, 0x33, 0x33, 255) and L.map_colour((0x2c, 0x2c, 0x2e, 255), 'black', 'red') == (0x2c, 0x2c, 0x2e, 255), 'hairlines, tracks, pills and tiles (#333333) and the old pressed card colour stay')
@@ -867,7 +914,7 @@ def accent_picker_tests(ctx):
            'the picker: Neutral and the seven accents in the saved order, titled Accent, a check each')
     expect(V.rows[row_i].arg == P.APPEARANCE_PAGE_INDEX and V.rows[row_i].action == P.ACT_PAGE and P.row_kind(V.rows[row_i]) == 'link' and [r.label for r in V.rows[row_i - 1:row_i + 2]] == ['Display', 'Appearance', 'Buttons & Power']
            and 'Light Mode' not in [r.label for r in V.rows] and 'Accent' not in [r.label for r in V.rows], 'Settings: an Appearance link (a chevron, no value) after Display; the Light row still hidden')
-    expect([(r.label, r.action, r.arg) for r in W.rows][1:2] == [('Accent', P.ACT_ACCENT, P.ACCENT_PAGE_INDEX)] and P.row_kind(W.rows[1]) == 'value' and W.title == 'Appearance' and W.key == 'm1plus_appearance'
+    expect([(r.label, r.action, r.arg) for r in W.rows][2:3] == [('Accent', P.ACT_ACCENT, P.ACCENT_PAGE_INDEX)] and P.row_kind(W.rows[2]) == 'value' and W.title == 'Appearance' and W.key == 'm1plus_appearance'
            and P.PAGES[P.APPEARANCE_PAGE_INDEX] is W, 'the Appearance page: an Accent value row opening the picker')
 
     def open_pick(data=None):
@@ -900,7 +947,7 @@ def accent_picker_tests(ctx):
         row = m.alloc(12)
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.APPEARANCE_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=6000000)
-        return [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value1']]
+        return [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value2']]
     expect([settings_value(d) for d in (None, b'1\n', b'6\n', b'7\n', b'8')] == [['Neutral'], ['Red'], ['Champagne'], ['Pink'], ['Neutral']], 'the Appearance Accent row shows the saved accent, Neutral for no or an invalid file')
     # the assets: a swatch (never a glyph) where a row's glyph goes, hidden insensitive checks
     raw = os.path.join(WORK, 'rootfs/release/assets/default/raw')
@@ -918,7 +965,7 @@ def accent_picker_tests(ctx):
            'the swatches: a 20 px round disc in each accent\'s colour (Neutral #EEEEEC) on a 24 px canvas')
     expect(all(L.image_flips(f'pod_sw{i}.png', imgs[i]) is None for i in range(8)) and all(L.accent_kind(f'pod_sw{i}') is None for i in range(8)), 'a swatch is never flipped by Light nor tinted by an accent')
     st = awtk_ui.parse(open(os.path.join(raw, 'ui/m1plus_appearance.bin'), 'rb').read())
-    expect(st.find('pod_row1') is not None and st.find('pod_row1').find('pod_icon').get('image') == 'pod_ci_palette' and st.find('pod_value1').get('tr_text') == 'Neutral' and st.find('label_title').get('tr_text') == 'Appearance',
+    expect(st.find('pod_row2') is not None and st.find('pod_row2').find('pod_icon').get('image') == 'pod_ci_palette' and st.find('pod_value2').get('tr_text') == 'Neutral' and st.find('label_title').get('tr_text') == 'Appearance',
            'the Appearance page: the Accent row with the palette glyph, the value "Neutral" before the payload sets it')
     st = awtk_ui.parse(open(os.path.join(raw, 'ui/m1plus_settings.bin'), 'rb').read())
     expect(st.find(f'pod_row{row_i}').find('pod_icon').get('image') == 'pod_ci_palette' and st.find(f'pod_value{row_i}') is None, 'the Settings Appearance row: the palette glyph, no value')
@@ -1309,4 +1356,4 @@ def own_roles_tests(ctx):
         expect(set(h) <= allowed, f'in the sources the {k} role colour is only where it is defined ({h})')
 
 
-SECTIONS = [hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, bar_follow_tests, findings_tests, rest_glyph_tests]
+SECTIONS = [hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, surface_picker_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, bar_follow_tests, findings_tests, rest_glyph_tests]

@@ -201,7 +201,7 @@ def tinted_sheet(s, raw, work, path):
     rows = []
     for ac in ACC:
         pal = Palette('tinted', ac)
-        ap = PS.draw_page(s, 'm1plus_appearance', pal=pal, state={'values': {'pod_value0': 'Tinted', 'pod_value1': ac.capitalize()}}, pressed='Background')
+        ap = PS.draw_page(s, 'm1plus_appearance', pal=pal, state={'values': {'pod_value1': 'Tinted', 'pod_value2': ac.capitalize()}}, pressed='Background')
         apim = Image.new('RGBA', (W, H), pal.base + (255,)); apim.alpha_composite(ap)
         rows.append((ac, [menu_screen(s, pal), settings_screen(s, pal), apim, songs_screen(s, pal), pulldown_screen(s, work, pal), nowplaying_screen(raw, pal, tint=COVER_TINT)]))
     out = Image.new('RGB', (len(cols) * (W + pad) + pad, top + len(rows) * (H + pad + lab)), (0x2A,) * 3); d = ImageDraw.Draw(out)
@@ -231,7 +231,7 @@ def tinted_contrast():
 def picker_sheet(s, bg, path):
     """The Accent picker with each accent chosen (the check, the swatches), and the Appearance page with its Accent row; one pressed row (Teal) shows the pressed card piece in the accent."""
     pad, top = 14, 44
-    cols = [('Settings > Appearance', PS.draw_page(s, 'm1plus_appearance', pal=Palette(bg, 'teal'), state={'values': {'pod_value0': 'Teal'}}, pressed='Accent'))]
+    cols = [('Settings > Appearance', PS.draw_page(s, 'm1plus_appearance', pal=Palette(bg, 'teal'), state={'values': {'pod_value2': 'Teal'}}, pressed='Accent'))]
     for i, ac in enumerate(ACC):
         pal = Palette(bg, ac)
         cols.append((label_of(ac), PS.draw_page(s, 'm1plus_accent', pal=pal, state={'shown': {f'pod_check{i}'}}, pressed='Teal')))

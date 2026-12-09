@@ -45,6 +45,16 @@ The window is 450 px tall. Geometry is card-local unless noted.
   from its top and bottom; title, cover and corners fall to the card; the pause button takes play's
   place only while playing; a hidden bar takes none.
 
+## Surface selection
+
+The saved Theme choice is cached in `patch/palette.c`. In Black background mode the Home
+bar and mini lock-screen card use the Matte assets by default; Frosted restores their original
+images. A successful Theme write refreshes the resident bars without restarting playback.
+Foreground events also reconcile the current surface. Matte frees the blur plane, while
+Frosted allocates it when needed and binds its handlers at most once per window. If binding or
+allocation fails, Frosted stays sharp. Both modes use the same controls, timer and cover.
+Tinted, Light, Auto and recovery modes retain the legacy surface family.
+
 ## Backdrop blur
 
 The glass is translucent, so rows scrolling behind it would show through sharp. The payload blurs

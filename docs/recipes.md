@@ -15,18 +15,17 @@ Follow the precedent and the feature's module doc. Find symbols with `grep -n`.
 | Row icons (label to Lucide name) | `tools/mod_icons.py` `CARD_GLYPHS` |
 | Row dispatch (`acts.h` is generated from `pod_pages.py`): `on_row`, the `pod_switch` table, `open_page`, `pod_open_*` | `patch/m1plus.c` |
 | Shared declarations: setting file paths (`*_FILE`), `pod_open_*` | `patch/home.h` |
-| Payload entry points called across files, hook functions; stock offsets and shared C constants | `patch/entries.h`; `patch/offsets.inc` |
+| Payload entry points and stock offsets | `patch/entries.h`; `patch/offsets.inc` |
 | Settings Files list (every persisted file) | `patch/setfiles.c` |
 | Emulator harness and its stubbed stock calls | `test/pod/harness.py` |
 | Settings layout tests, the full page list | `test/pod/settings.py` |
 | Settings previews (`STATE` dict) | `tools/preview/preview_settings.py` |
+| Matte/Frosted picker and assets | [Surface selection](modules/minibar.md#surface-selection) |
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
 | Stock-to-stock address map between two firmware builds | `tools/stockmap.py` |
 | Multi-select on a list page (`m1_sel_*`); drag to reorder in an Edit mode (`m1_lift_*`) | `patch/selmode.c`, `patch/lift.c`; [select mode](modules/selmode.md) |
 | Daily Mix, search and cover fixes | `patch/dailymix.c`, `picker_open_list`, `patch/search.c`, `cc_cmap_retry_missing`; `test/hardware_feedback.py` |
 | Module doc index | [architecture](architecture.md) |
-
-List test sections with `uv run python -I tools/check.py --list`.
 
 ## Switch row (a persisted on/off setting)
 

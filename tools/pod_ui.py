@@ -2085,7 +2085,33 @@ def build_extrascfg_page(page):
 # corners and fill baked in, a lit twin when pressed). A row is a stock list_item with a glyph image, the stock 21 px label, a hairline child from the label to the card's edge (not on a
 # card's last row) and the right accessory: the chevron image (pod_chev), a value label and chevron, the stock switch image or the picker's check (hidden until the payload shows it on
 # the chosen row). Headers and notes are insensitive views whose grey label starts where the row glyphs' ink does. The numbers are tools/pod_settings.py's.
+def cards_surface_row(i, row):
+    """A full-width picker row with the native thumbnail; children never take input."""
+    import pod_settings as ST
+    from mod_icons import CARD_CHECK
+    from theme_preview import NAMES
+    item = Widget('list_item', 0, 0, ST.LIST_W, ST.SURFACE_ROW_H,
+                  [('name', f'pod_row{i}'), ('style', 'list_item_style')])
+    for st in STATES:
+        styled(item, (st,), 'bg_color', ST.PRESSED_RGB if st == 'pressed' else ST.CARD_RGB)
+        styled(item, (st,), 'round_radius', str(ST.CARD_R))
+        styled(item, (st,), 'border_width', '0')
+    item.children.append(Widget('image', *ST.SURFACE_PREVIEW_BOX, [
+        ('name', f'pod_theme_preview{i}'), ('image', NAMES[row.arg]),
+        ('draw_type', 'default'), ('sensitive', 'false')]))
+    lab = Widget('hscroll_label', *ST.SURFACE_LABEL_BOX, [
+        ('name', f'pod_label{i}'), ('style', 'srlabel_leftwhite21_style'),
+        pod_i18n.text_prop(row.label), ('only_parent_focus', 'true'),
+        ('ellipses', 'true'), ('sensitive', 'false')])
+    item.children.append(lab)
+    item.children.append(hidden(Widget('image', *ST.accessory('check', ST.SURFACE_ROW_H), [
+        ('name', f'pod_check{i}'), ('image', CARD_CHECK[0]), ('draw_type', 'icon')])))
+    return item
+
+
 def cards_row(i, row, piece, last, icon=True):
+    if row.action == pod_pages.ACT_SURFACESET:
+        return cards_surface_row(i, row)
     import pod_settings as ST
     from mod_icons import CARD_GLYPHS, card_name, CARD_CHEVRON, CARD_CHECK
     kind = pod_pages.row_kind(row)
@@ -2881,7 +2907,7 @@ def daily():
             ('style:normal:icon', image), ('style:over:icon', image), ('style:pressed:icon', image + '_down')]))
     sec.children.extend((
         hidden(label('pod_dm_check', 103, D.DM_HOME_STATUS_Y, 14, D.DM_HOME_STATUS_H, '✓', 11, '#8DE6AB')),
-        hidden(label('pod_dm_status', 119, D.DM_HOME_STATUS_Y, 156, D.DM_HOME_STATUS_H, 'Updated just now', 11, '#EBEBEC', 'left')),
+        hidden(label('pod_dm_status', 119, D.DM_HOME_STATUS_Y, 156, D.DM_HOME_STATUS_H, 'Updated just now', 11, '#EBEBEB', 'left')),
     ))
     sec.children += style_labels((('pod_dm_title', D.DM_TITLE_PX, INK_RGB), ('pod_dm_sub', D.DM_SUB_PX, '#%02X%02X%02X' % D.SUB_RGB)))
     return sec
