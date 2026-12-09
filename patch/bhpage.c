@@ -57,21 +57,17 @@ static void bhp_text(void *w, const char *s) {
 /* The card (tools/batthist_model.py blank): its fill, BHC_R corners in the alpha, in the first ch rows of a BHC_W x h bitmap; the rest transparent. */
 static void bhp_card(unsigned *px, int h, int ch) {
     int x, y;
-    for (y = 0; y < h; ++y)
-        for (x = 0; x < BHC_W; ++x) {
-            double a = 1;
-            if (y >= ch) {
-                px[y * BHC_W + x] = 0;
-                continue;
-            }
-            if ((x < BHC_R || x >= BHC_W - BHC_R) && (y < BHC_R || y >= ch - BHC_R)) {
-                double dx = x + 0.5 - (x < BHC_R ? BHC_R : BHC_W - BHC_R),
-                       dy = y + 0.5 - (y < BHC_R ? BHC_R : ch - BHC_R);
-                a = BHC_R - __builtin_sqrt(dx * dx + dy * dy) + 0.5;
-                a = a < 0 ? 0 : a > 1 ? 1 : a;
-            }
-            px[y * BHC_W + x] = tb_cpx(BHP_CARD_GREY, a);
+    unsigned opaque = tb_cpx(BHP_CARD_GREY, 1);
+    for (y = 0; y < h; ++y) {
+        unsigned *row = px + y * BHC_W, fill = y < ch ? opaque : 0;
+        for (x = 0; x < BHC_W; ++x) row[x] = fill;
+        if (y >= ch || (y >= BHC_R && y < ch - BHC_R)) continue;
+        double dy = y + 0.5 - (y < BHC_R ? BHC_R : ch - BHC_R);
+        for (x = 0; x < BHC_R; ++x) {
+            double dx = x + 0.5 - BHC_R, a = BHC_R - __builtin_sqrt(dx * dx + dy * dy) + 0.5;
+            row[x] = row[BHC_W - 1 - x] = tb_cpx(BHP_CARD_GREY, a < 0 ? 0 : a > 1 ? 1 : a);
         }
+    }
 }
 
 static void bhp_rect(unsigned *px, int x, int y, int w, int h, unsigned c) {
@@ -127,16 +123,22 @@ static int bhp_has(const struct bh_bucket *k) { return !(k->flags & BH_F_GAP); }
 static void bhp_bar(unsigned *px, int x, int w, int top, int yb, double r, const unsigned char *c,
                     const unsigned char *c2, int split) {
     int i, j;
-    for (j = top; j < yb; ++j)
+    for (j = top; j < yb; ++j) {
+        const unsigned char *k = j < split ? c2 : c;
+        unsigned colour = bhp_px(255, k[0], k[1], k[2]);
+        double dy = j + 0.5 - (top + r);
+        if (dy >= 0) {
+            for (i = x; i < x + w; ++i) px[j * BHC_W + i] = colour;
+            continue;
+        }
         for (i = x; i < x + w; ++i) {
-            const unsigned char *k = j < split ? c2 : c;
-            double cx = bhp_clamp(i + 0.5, x + r, x + w - r), cy = j + 0.5 < top + r ? top + r : j + 0.5,
-                   dx = i + 0.5 - cx, dy = j + 0.5 - cy;
-            if (dx == 0 || dy == 0)
-                px[j * BHC_W + i] = bhp_px(255, k[0], k[1], k[2]);
+            double dx = i + 0.5 - bhp_clamp(i + 0.5, x + r, x + w - r);
+            if (dx == 0)
+                px[j * BHC_W + i] = colour;
             else
                 bhp_blend(px, i, j, k, bhp_clamp(r - __builtin_sqrt(dx * dx + dy * dy) + 0.5, 0, 1));
         }
+    }
 }
 
 /* The faint band behind the bars: each bucket on external power is its slice of the plot (bucket i from BHC_PX0 + 5 i / 2 to BHC_PX0 + 5 (i + 1) / 2), the plot's height. */
