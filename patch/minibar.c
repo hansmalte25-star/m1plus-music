@@ -269,7 +269,7 @@ static void mb_settle(void *t) {
     if (mb_art_settle(&mb.art, mb.win, t)) widget_invalidate_force(mb.card, (void *)0);
 }
 
-/* Matte progress uses the pinned stock time API outside paint. Invalid or implausibly
+/* Matte progress uses the same stock time API as Now Playing outside paint. Invalid or implausibly
  * large durations are ignored; multiplication stays within signed int range. */
 static int mb_progress_width(int elapsed, int total) {
     if (elapsed < 0 || total <= 0 || total > 0x7fffffff / MB_TEXT_W) return 0;
@@ -279,7 +279,7 @@ static int mb_progress_width(int elapsed, int total) {
 
 static void mb_progress_update(void) {
     int elapsed = 0, total = 0, width = 0;
-    if (mb.surface == 2 && !mb.radio && mclGetPlayTime(&elapsed, &total))
+    if (mb.surface == 2 && !mb.radio && get_playtimeandlength(&elapsed, &total) == 1)
         width = mb_progress_width(elapsed, total);
     if (width != mb.progress_px) {
         mb.progress_px = width;
@@ -589,6 +589,7 @@ static void mb_work_radio(void) {
     key |= !key;
     if (!mb.radio) { /* from local to radio: nothing of the track stays */
         mb.radio = 1;
+        mb_progress_update(); /* clear the local track's cached width without reading radio time */
         mb.key = mb.rkey = 0;
         mb.art.settle = 0;
         mb_next_look(0); /* a live station has no next: the button stays, greyed and inert */

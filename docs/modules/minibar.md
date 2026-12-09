@@ -55,6 +55,13 @@ Frosted allocates it when needed and binds its handlers at most once per window.
 allocation fails, Frosted stays sharp. Both modes use the same controls, timer and cover.
 Tinted, Light, Auto and recovery modes retain the legacy surface family.
 
+The Home Matte card draws its cached 2 px progress bar after painting the cover. The existing
+lit-page timer reads `get_playtimeandlength(&elapsed, &total)` (seconds, success exactly 1),
+the same queue-aware interface as Now Playing. Invalid lengths or negative positions clear the
+bar; the width is clamped at the track end and the signed multiplication is bounded. An unchanged
+pixel width does not invalidate the card. Radio entry clears the cached width without reading
+playback time; Frosted never draws or polls the Matte bar. No new timer or paint-time query.
+
 ## Backdrop blur
 
 The glass is translucent, so rows scrolling behind it would show through sharp. The payload blurs
