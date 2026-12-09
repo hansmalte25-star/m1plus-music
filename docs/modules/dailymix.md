@@ -13,7 +13,7 @@ No new stock hook or boot work. Widget events and the existing Home timer drive 
 
 `pod_daily` is 310 x 142, hidden and insensitive until a mix exists and the switch is on. The 296 x 126 reference background `dm_home` sits at (12,8), with three 88 x 49 native buttons at section x 22, 116 and 210, y 74. The background and normal/pressed tile PNGs are kept in `assets/daily-home`, copied by `mod_icons.py` into the image asset set. The Home subtitle is a native English-only label; the three English tile labels remain in their original artwork. The detailed playlist page generates its own gradient from the stored tones and seed; Home never generates or reads a derived bitmap.
 
-The refresh glyph pulses while the job runs, updating only that widget and only when its opacity changes. After a successful manual refresh, a fixed, insensitive row below the tiles shows a green check and “Updated just now” in place of the stock toast. The row clears after three seconds or on leaving Home. It never changes the section size or shifts the shelf below it.
+The refresh glyph pulses while the job runs, updating only that widget and only when its opacity changes. The fixed status row says “Updating…” while a refresh is running. After a successful manual refresh, a fixed, insensitive row below the tiles shows a green check and “Updated just now” in place of the stock toast. The row clears after three seconds or on leaving Home. It never changes the section size or shifts the shelf below it.
 
 ## Files
 
@@ -174,8 +174,7 @@ Daily Mix** (action row without a chevron, `ACT_REGEN`) in a card of its own, la
 - The switch shows or hides the section and stops or starts the job. With it off nothing is made,
   not even for Regenerate.
 - **Regenerate** only asks (`dailymix_regen`, a counter that outlives the Home window). The Home
-  menu makes the mix the next time it is in front, in about three seconds. An accepted tap shows
-  the toast `New mix when Home opens`. A refused tap shows nothing. Two asks before Home is in front are one regeneration.
+  menu makes the mix the next time it is in front. The Settings note tells the user where it runs; there is no confirmation popup. Two asks before Home is in front are one regeneration.
 - If Home is covered or destroyed before a manual job commits, `dm_job_cancel` restores the
   request, and returning to Home restarts it with the next seed from the committed mix, even if that
   mix is already today's. Completing a job clears the request.
@@ -184,9 +183,7 @@ Daily Mix** (action row without a chevron, `ACT_REGEN`) in a card of its own, la
   `patch/m1plus.c` hides the row and its note (not visible, not sensitive), and the switch updates
   them in place. A hidden row's tap is refused too. Songs added to a small library are seen by the
   next day's job or a restart.
-- Texts: `Made for You`, `Daily Mix`, `Regenerate Daily Mix`, `New mix when Home opens`, `%s and
-  more`, `%s, %s` (`%s、%s` in Chinese and Japanese). All fit in the 13 languages
-  (`test/pod/dailymix.py`).
+- Daily Mix Home and detail labels and dates are English under every system language; other pages still localize. The detail Add disc reflects success by changing to a check. New automatic names use “Daily Mix YYYY-MM-DD”; an old localized name is recognized in the active locale and left untouched.
 
 ## Safety
 

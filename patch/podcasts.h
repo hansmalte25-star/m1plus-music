@@ -92,6 +92,8 @@ void pc_when(
     unsigned pub, unsigned now, char *out,
     unsigned
         size); /* an episode's date, Apple Podcasts style, in the language (docs/modules/podcasts.md "Pages and controls"); now: seconds since 1970 */
+void pc_when_english(unsigned pub, unsigned now, char *out,
+                     unsigned size); /* same date, for the English-only Daily Mix page */
 unsigned pc_hash(const char *s); /* FNV-1a over the ASCII-lower-cased bytes, never 0 */
 unsigned pc_guid_hash(
     const char *s,

@@ -223,7 +223,6 @@ int dailymix_can_regen(void) { return dailymix_setting() && !dm_small; }
 void dailymix_regen(void) {
     if (!dailymix_can_regen()) return;
     if (dm_regen_req < 255) ++dm_regen_req;
-    pod_toast(TR("New mix when Home opens")); /* a short form of the page's note */
 }
 
 /* ---------------------------------------------------------------------------
@@ -500,16 +499,27 @@ static void dm_free_picks(job_t *j) {
     j->pk = (pick_t *)0;
 }
 
-/* The busy mark in the section's header line shows while dm.job is set; set only when that changes (no relayout per tick). Decorative: it stays insensitive (the asset's),
- * so hit testing never picks it. An asset without the widget is left alone. */
+static void dm_status_hide(void);
+
+static void dm_status_text(const char *text) {
+    if (!dm.status) return;
+    widget_set_text_utf8(dm.status, text);
+    widget_set_visible(dm.status, 1, 0);
+    widget_invalidate_force(dm.status, (void *)0);
+}
+
+/* Both busy widgets are decorative and keep their layout throughout the job. */
 static void dm_busy(int on) {
     void *w = dm.busy;
-    if (!w || !!widget_get_visible(w) == !!on) return;
+    if (w && !!widget_get_visible(w) == !!on) return;
+    dm_status_hide();
     if (on) {
+        dm_status_text(dm.have ? "Updating…" : "Generating your mix…");
         dm.busy_at = (unsigned)time_now_ms();
         dm.busy_op = 255;
-        widget_set_opacity(w, dm.busy_op);
+        if (w) widget_set_opacity(w, dm.busy_op);
     }
+    if (!w) return;
     widget_set_visible(w, on, 0);
     widget_invalidate_force(w, (void *)0);
 }
@@ -548,8 +558,7 @@ static void dm_status_updated(void) {
     if (!dm.status || !dm.fg || !dm.shown) return;
     dm.status_timer = timer_add(dm_status_expire, (void *)0, 3000);
     if (!dm.status_timer) return;
-    widget_set_visible(dm.status, 1, 0);
-    widget_invalidate_force(dm.status, (void *)0);
+    dm_status_text("Updated just now");
     if (dm.check) {
         widget_set_visible(dm.check, 1, 0);
         widget_invalidate_force(dm.check, (void *)0);
@@ -574,7 +583,7 @@ static void dm_job_end(int failed) {
     if (failed) dm.fail_day = j->day;
     if (j->manual && dm.fg) {
         if (failed)
-            pod_toast(TR("Failed"));
+            pod_toast("Could not update Daily Mix");
         else
             dm_status_updated();
     }
@@ -1020,7 +1029,7 @@ static void dm_job_start(void) {
     job_t *j = dm_job_new();
     unsigned k;
     if (!j) { /* no memory: not tried again before tomorrow or a restart */
-        if (dm_regen_req && dm.fg) pod_toast(TR("Failed"));
+        if (dm_regen_req && dm.fg) pod_toast("Could not update Daily Mix");
         dm_busy(0);
         dm.fail_day = dm_today();
         dm_regen_req = 0;
@@ -1030,7 +1039,7 @@ static void dm_job_start(void) {
     j->manual = dm_regen_req > 0;
     dm_regen_req = 0;
     if (!j->day) { /* the clock is not set: no day to make a mix for */
-        if (j->manual && dm.fg) pod_toast(TR("Failed"));
+        if (j->manual && dm.fg) pod_toast("Could not update Daily Mix");
         dm_busy(0);
         free(j);
         return;
@@ -1283,7 +1292,7 @@ static void dm_play_at(const char *const *paths, unsigned np, const char *want, 
         k = pod_rand(m);
     if (k >= m) {
         dm_rows_done();
-        pod_toast(TR("Storage unavailable"));
+        pod_toast(m1_card_mounted() ? "No tracks available" : "Storage unavailable");
         return;
     }
     small = _create_deque("stSongInfo");
@@ -1339,9 +1348,9 @@ static void dm_add_playlist(void) {
     }
     if (np) dm_rows_done(); /* release the query's temporary rows before opening another page */
     if (!n)
-        pod_toast(TR("Storage unavailable"));
+        pod_toast(m1_card_mounted() ? "No tracks available" : "Storage unavailable");
     else if (picker_open_list(CLASS_ALL_SONGS, list, n, sel) < 0)
-        pod_toast(TR("Failed"));
+        pod_toast("Could not open the playlist picker");
     if (list) deque_destroy(list);
 }
 
@@ -1376,11 +1385,11 @@ static int dm_on_remix(void *ctx, void *e) {
     if (!dm.win || !dm.fg || !dm.shown || !dm.on) return RET_OK;
     dm.down = 0;
     if (!m1_card_mounted()) {
-        pod_toast(TR("Storage unavailable"));
+        pod_toast("Storage unavailable");
         return RET_OK;
     }
     if (!dm_today()) {
-        pod_toast(TR("Failed"));
+        pod_toast("Set the date and time to update Daily Mix");
         return RET_OK;
     }
     if (dm.job && dm.job->manual) return RET_OK; /* coalesce a repeated tap */
@@ -1393,7 +1402,7 @@ static int dm_on_remix(void *ctx, void *e) {
     if (!dm.timer) {
         dm_regen_req = 0;
         dm_busy(0);
-        pod_toast(TR("Failed"));
+        pod_toast("Could not update Daily Mix");
     }
     return RET_OK;
 }
@@ -1755,20 +1764,20 @@ static unsigned dp_updated(char *out, unsigned size) {
     int y, m, d;
     if (dp.made) {
         date[0] = 0;
-        if (now >= dp.made + 60 || dp.made >= now + 60) pc_when(dp.made, now, date, sizeof date);
+        if (now >= dp.made + 60 || dp.made >= now + 60) pc_when_english(dp.made, now, date, sizeof date);
         if (!date[0]) { /* under a minute either way (a made time later than the clock, by more: its date) */
-            dm_copy(out, size, TR("Updated just now"));
+            dm_copy(out, size, "Updated just now");
             return strlen(out);
         }
-        return dm_subst(out, size, TR("Updated %s"), date, "");
+        return dm_subst(out, size, "Updated %s", date, "");
     }
     if (!today || !gone || gone == 1) {
-        dm_copy(out, size, TR(gone == 1 ? "Updated yesterday" : "Updated today"));
+        dm_copy(out, size, gone == 1 ? "Updated yesterday" : "Updated today");
         return strlen(out);
     }
     dp_civil(dp.day, &y, &m, &d);
     snprintf(date, sizeof date, "%04d-%02d-%02d", y, m, d);
-    return dm_subst(out, size, TR("Updated %s"), date, "");
+    return dm_subst(out, size, "Updated %s", date, "");
 }
 
 static void dp_wide(unsigned *dst, unsigned cap, const char *s) {
@@ -1778,7 +1787,7 @@ static void dp_wide(unsigned *dst, unsigned cap, const char *s) {
 
 /* The description wrapped into at most DP_DESC_LINES lines of DP_TEXT_W; a longer text ends its last line with an ellipsis. */
 static void dp_desc(void *canvas) {
-    const char *t = TR("Songs you love and some to rediscover, made fresh every day.");
+    const char *t = "Songs you love and some to rediscover, made fresh every day.";
     unsigned wide[DP_DESC_WIDE], ls[DM_LINES], le[DM_LINES], n = 0, e, len;
     int nl, i;
     dp_wide(wide, DP_DESC_WIDE, t);
@@ -1797,17 +1806,17 @@ static void dp_desc(void *canvas) {
 }
 
 static void dp_layout(void *canvas) {
-    dp_wide(dp.tl, DM_TEXT, TR("Daily Mix"));
+    dp_wide(dp.tl, DM_TEXT, "Daily Mix");
     widget_prepare_text_style(dp.st_title, canvas);
     dp.tlen = dm_fit(canvas, dp.tl, DP_TEXT_W);
-    dp_wide(dp.sl, DM_TEXT, TR("Made for You"));
+    dp_wide(dp.sl, DM_TEXT, "Made for You");
     widget_prepare_text_style(dp.st_sub, canvas);
     dp.slen = dm_fit(canvas, dp.sl, DP_TEXT_W);
     dp_updated(dp.upd, sizeof dp.upd);
     dp_wide(dp.ul, DM_TEXT, dp.upd);
     widget_prepare_text_style(dp.st_upd, canvas);
     dp.ulen = dm_fit(canvas, dp.ul, DP_TEXT_W);
-    dp_wide(dp.pl, DM_TEXT, TR("Play"));
+    dp_wide(dp.pl, DM_TEXT, "Play");
     widget_prepare_text_style(dp.st_play, canvas);
     dp.plen = dm_fit(canvas, dp.pl, dp.text_w);
     widget_prepare_text_style(dp.st_desc, canvas);
@@ -1845,7 +1854,7 @@ static int dp_on_age(const void *unused) {
 static void dp_pill(void) {
     unsigned wide[DM_TEXT];
     int tw, room = DP_PLAY_W - 2 * (DP_PILL_GLYPH + DP_PILL_GAP);
-    dp_wide(wide, DM_TEXT, TR("Play"));
+    dp_wide(wide, DM_TEXT, "Play");
     tw = m1_text_w(dp.st_play, wide);
     if (tw <= 0) tw = AB_PLAY_TEXT_W;
     if (tw > room) tw = room;
@@ -2084,10 +2093,10 @@ static void dp_bar_black(void) {
 }
 
 /* The Add disc's playlist: "<Daily Mix> <the mix's day as YYYY-MM-DD>", one per mix. */
-static void dp_name(char *name, unsigned size) {
+static void dp_name(char *name, unsigned size, const char *title) {
     int y, m, d;
     dp_civil(dp.day, &y, &m, &d);
-    snprintf(name, size, "%s %04d-%02d-%02d", TR("Daily Mix"), y, m, d);
+    snprintf(name, size, "%s %04d-%02d-%02d", title, y, m, d);
 }
 
 /* What the stock playlist calls change and the page puts back: the browsing class, classinfo[0..1], the navigation title. */
@@ -2117,18 +2126,22 @@ static void dp_mark(int on) {
 /* Whether the mix's playlist exists: the stock playlist list (loadLocalClassList(0xf00b) replaces *pdeq_playlist) has a row titled with its name. At the page's opening
  * and each time it comes back to the front (the playlist may have been deleted on the Playlists page meanwhile). */
 static void dp_look(void) {
-    char name[112];
+    char name[112], old[112];
     dp_state_t s;
     void *list;
     unsigned i, n;
     int on = 0;
     if (!dp.add) return;
-    dp_name(name, sizeof name);
+    dp_name(name, sizeof name, "Daily Mix");
+    dp_name(old, sizeof old, TR("Daily Mix")); /* recognize old names in the active locale without modifying them */
     dp_keep(&s);
     loadLocalClassList(CLASS_PLAYLISTS);
     list = *(void **)PDEQ_PLAYLIST;
     n = list ? deque_size(list) : 0;
-    for (i = 0; i < n && !on; ++i) on = !strcmp(cc_str(deque_at(list, i), REC_TITLE), name);
+    for (i = 0; i < n && !on; ++i) {
+        const char *title = cc_str(deque_at(list, i), REC_TITLE);
+        on = !strcmp(title, name) || !strcmp(title, old);
+    }
     dp_put_back(&s);
     dp_mark(on);
 }
@@ -2136,7 +2149,7 @@ static void dp_look(void) {
 static int dp_on_foreground(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    dp.laid = 0; /* the language, or the day, may have changed */
+    dp.laid = 0; /* the day or tracker time may have changed */
     if (dp.away) {
         dp.away = 0;
         dp_look();
@@ -2172,7 +2185,7 @@ static void dp_save(void) {
     const char *msg;
     if (!dp.win || !dp.n || dp.n > DP_ROWS_MAX) return;
     if (dp.saved) {
-        pod_toast(TR("msg_playlistexist"));
+        pod_toast("Playlist already exists");
         return;
     }
     for (i = 0; i < dp.n; ++i) {
@@ -2180,20 +2193,20 @@ static void dp_save(void) {
         n += ok[i];
     }
     if (!n) {
-        pod_toast(TR("Storage unavailable"));
+        pod_toast(m1_card_mounted() ? "No tracks available" : "Storage unavailable");
         return;
     }
-    dp_name(name, sizeof name);
+    dp_name(name, sizeof name, "Daily Mix");
     dp_keep(&s);
     loadLocalClassList(CLASS_PLAYLISTS);
     list = *(void **)PDEQ_PLAYLIST;
     r = list ? createPlayListItem(list, name) : -3;
     if (r == -3)
-        msg = "msg_addfailed";
+        msg = "Could not add songs to the playlist";
     else if (r == -1)
-        msg = "msg_playlistfull";
+        msg = "Playlist list is full";
     else if (r < 0)
-        msg = "msg_playlistexist";
+        msg = "Playlist already exists";
     else {
         plm_added(r, name); /* its Date Added (patch/plmeta.c) */
         for (i = 0; i < dp.n; ++i) {
@@ -2206,11 +2219,11 @@ static void dp_save(void) {
             I(rec, REC_DISC) = r;
             added += addPlayList(rec) == 1;
         }
-        msg = added ? "msg_addplaylistsuccess" : "msg_addfailed";
+        msg = added ? (const char *)0 : "Could not add songs to the playlist";
     }
     dp_put_back(&s);
     if (r >= 0 || r == -2) dp_mark(1); /* made now, or made before: the name is taken either way */
-    pod_toast(TR(msg));
+    if (msg) pod_toast(msg); /* success is shown by the Add disc changing to a check */
 }
 
 static int dp_on_add(void *ctx, void *e) {
@@ -2290,7 +2303,9 @@ static int dp_open(void) {
     dp.day = dm.day, dp.made = dm.made;
     dp_songs();
     if (!dp.n) {
-        if (dp.rows) pod_toast(TR("Storage unavailable")); /* (no memory for the rows: nothing, no message) */
+        if (dp.rows)
+            pod_toast(m1_card_mounted() ? "No tracks available"
+                                        : "Storage unavailable"); /* (no memory for the rows: nothing, no message) */
         free(dp.rows);
         memset(&dp, 0, sizeof dp);
         return -1;

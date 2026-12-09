@@ -528,7 +528,7 @@ def job_tests(ctx):
 
     # ---- Regenerate (on the machine of the first mix): a new seed, the next regeneration count, a new playlist; two asks are one; with the card off it waits
     m.call(PSYMS['dailymix_regen'], count=100000)
-    expect([c[1] for c in m.calls if c[0] == 'toast'] == ['New mix when Home opens'], 'an accepted ask shows the toast')
+    expect([c[1] for c in m.calls if c[0] == 'toast'] == [], 'an accepted ask relies on the existing settings note, not a toast')
     m.call(PSYMS['dailymix_regen'], count=100000)
     m.fire(EVT_FG)
     expect('timer_add' in m.names(), 'Regenerate Daily Mix: the next time the Home menu is in front a timer starts the job')
@@ -542,7 +542,12 @@ def job_tests(ctx):
     expect('timer_add' not in m.names(), 'and nothing more is asked of the next tick')
     old_paths = mix_paths(m)
     m.click('pod_dm_remix')
-    expect('timer_add' in m.names(), 'Remix schedules work while Home remains open')
+    progress = 'Updating…'.encode('utf-8').decode('latin-1')
+    expect('timer_add' in m.names() and ('widget_set_text_utf8', m.dm_status, progress) in m.calls
+           and m.is_visible(m.dm_status) and not m.is_visible(m.dm_check),
+           f'Remix schedules work and shows English progress in the reserved, non-modal slot: '
+           f'{[c for c in m.calls if c[0] in ("timer_add", "widget_set_text_utf8")]}, '
+           f'status={m.is_visible(m.dm_status)}, check={m.is_visible(m.dm_check)}')
     before_y = m.abs_pos(m.shelf)
     m.clock += 120
     m.call(PSYMS['dm_tick'], a0=0, count=2000000)
@@ -551,7 +556,8 @@ def job_tests(ctx):
     status_arms = [c for calls in m.tick_log for c in calls if c[0] == 'timer_add' and c[2] == 3000]
     expect(len(status_arms) == 1 and m.is_visible(m.dm_status) and m.is_visible(m.dm_check) and not m.flags(m.dm_status) & 8,
            'a real successful Remix shows the noninteractive confirmation with a three-second expiry')
-    expect(not [c for calls in m.tick_log for c in calls if c[0] == 'toast'],
+    expect(any(('widget_set_text_utf8', m.dm_status, 'Updated just now') in calls for calls in m.tick_log)
+           and not [c for calls in m.tick_log for c in calls if c[0] == 'toast'],
            'a successful Remix never shows a stock toast')
     m.call(status_arms[0][1], a0=0, count=100000)
     expect(not m.is_visible(m.dm_status) and not m.is_visible(m.dm_check) and m.abs_pos(m.shelf) == before_y,

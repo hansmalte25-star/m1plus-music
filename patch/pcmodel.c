@@ -146,7 +146,9 @@ void pc_fmt2(char *out, unsigned size, const char *fmt, unsigned a, unsigned b) 
 /* The date of an episode as Apple Podcasts writes it, in the language: "Just now", "Nm ago", "Nh ago", "Nd ago" (under 7 days), else "Oct 23" (this year) or "Oct 23, 2025".
  * now and pub are seconds since 1970 (UTC); the calendar is the local one the status bar clock keeps (localtime). A clock that was never set (before 2024) or a date more than a
  * minute ahead of it gives the absolute form. The month texts are keys with their one %d ("Oct %d": the order of month and day is the language's). */
-void pc_when(unsigned pub, unsigned now, char *out, unsigned size) {
+static const char *pc_date_text(int english, const char *key) { return english ? key : TR(key); }
+
+static void pc_when_format(unsigned pub, unsigned now, char *out, unsigned size, int english) {
     static const char *const mon[12] = {"Jan %d", "Feb %d", "Mar %d", "Apr %d", "May %d", "Jun %d",
                                         "Jul %d", "Aug %d", "Sep %d", "Oct %d", "Nov %d", "Dec %d"};
     long t = (long)pub, n = (long)now;
@@ -159,26 +161,30 @@ void pc_when(unsigned pub, unsigned now, char *out, unsigned size) {
     if (year_now >= 2024 && pub <= now + 60) {
         d = pub >= now ? 0 : now - pub;
         if (d < 60)
-            pm_cpy(out, size, TR("Just now"));
+            pm_cpy(out, size, pc_date_text(english, "Just now"));
         else if (d < 3600)
-            pc_fmt(out, size, TR("%dm ago"), d / 60);
+            pc_fmt(out, size, pc_date_text(english, "%dm ago"), d / 60);
         else if (d < 86400)
-            pc_fmt(out, size, TR("%dh ago"), d / 3600);
+            pc_fmt(out, size, pc_date_text(english, "%dh ago"), d / 3600);
         else if (d < 7 * 86400)
-            pc_fmt(out, size, TR("%dd ago"), d / 86400);
+            pc_fmt(out, size, pc_date_text(english, "%dd ago"), d / 86400);
         if (out[0]) return;
     }
     p = localtime(&t);
     if (!p) return;
     for (i = 0; i < 9; ++i) tm[i] = p[i]; /* (localtime's one buffer) */
-    pc_fmt(out, size, TR(mon[tm[4] < 0 || tm[4] > 11 ? 0 : tm[4]]), (unsigned)tm[3]);
+    pc_fmt(out, size, pc_date_text(english, mon[tm[4] < 0 || tm[4] > 11 ? 0 : tm[4]]), (unsigned)tm[3]);
     if (tm[5] + 1900 != year_now) {
         char yr[24];
         unsigned o = strlen(out);
-        pc_fmt(yr, sizeof yr, TR(", %d"), (unsigned)(tm[5] + 1900));
+        pc_fmt(yr, sizeof yr, pc_date_text(english, ", %d"), (unsigned)(tm[5] + 1900));
         if (o + strlen(yr) + 1 <= size) memcpy(out + o, yr, strlen(yr) + 1);
     }
 }
+
+void pc_when(unsigned pub, unsigned now, char *out, unsigned size) { pc_when_format(pub, now, out, size, 0); }
+
+void pc_when_english(unsigned pub, unsigned now, char *out, unsigned size) { pc_when_format(pub, now, out, size, 1); }
 
 /* ---------------------------------------------------------------------------
  * The folder and the files

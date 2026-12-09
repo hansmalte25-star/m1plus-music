@@ -743,7 +743,7 @@ def add_tests(ctx):
            f'a tap creates ONE stock playlist named "<Daily Mix> <the mix\'s day as YYYY-MM-DD>" from the stock list ({t.pl_created})')
     expect([c[1] for c in t.calls if c[0] == 'loadLocalClassList'] == [O['CLASS_PLAYLISTS']], 'the only stock query is the playlist list (the page already holds the mix\'s songs)')
     expect([(r[0], r[1], r[2]) for r in t.pl_rows] == [(101 + i, 5, p) for i, p in enumerate(paths)], f'the 12 songs are added in the mix\'s order, ids from max(100, max id) + 1 up, with the new playlist\'s id ({t.pl_rows[:2]})')
-    expect(toasts(t) == ['msg_addplaylistsuccess'] and globals_back(t), f'the stock success message shows and the browsing class, classinfo and the title are put back after the stock calls changed them ({toasts(t)})')
+    expect(toasts(t) == [] and globals_back(t), f'success needs no popup; the browsing class, classinfo and the title are put back after the stock calls changed them ({toasts(t)})')
     expect(('checkPlayListExist', paths[0], 5) in t.calls and t.calls.index(('checkPlayListExist', paths[0], 5)) < t.calls.index(('addPlayList',) + t.pl_rows[0]),
            'each song is checked with checkPlayListExist before addPlayList, as the stock batch add does')
     expect([(r, i, d) for r, i, d in t.lib_before] == [(r, t.s32(r + O['REC_ID']), t.s32(r + O['REC_DISC'])) for r, _, _ in t.lib_before], 'the stock library records are not written to (the page adds copies)')
@@ -752,26 +752,26 @@ def add_tests(ctx):
            f'the mix file is untouched and the only file written is the playlists\' times (the playlist is the stock database\'s) ({written(t, [t.calls])})')
     expect(re.fullmatch(rb'M1PLMETA 1\n5 ([1-9][0-9]*) \1 0 ' + base.encode() + rb'\n', t.fs.get(meta, b'')) is not None, f'the new playlist gets its Date Added (patch/plmeta.c) ({t.fs.get(meta)})')
     expect(not [c for c in t.calls if c[0] in ('navigator_to_with_context',) and c[1] != 'dialog/msginfo_dialog'] and t.played is None, 'no picker, no dialog but the message; nothing plays')
-    # another day of the mix: its date; the name in 13 languages (the translated "Daily Mix")
+    # another day of the mix: its date; new automatic names are always English
     for d in (1, 11016, 19783):
         t2 = opened(12, bmp=False, day=d); t2.fire_page('btn_dp_add', EVT_CLICK)
         expect(t2.pl_created == [(f'Daily Mix {iso_day(d)}', 5)], f'the name carries the mix\'s own day ({d}: {t2.pl_created})')
     bad = []
     for loc in D.LOCALES:
         t2 = opened(12, bmp=False); t2.set_language(loc); t2.fire_page('btn_dp_add', EVT_CLICK)
-        want_ = t2.tr('Daily Mix') + ' ' + iso_day(t2.day)
-        if t2.pl_created != [(want_, 5)] or len(want_) >= 96 or toasts(t2) != ['msg_addplaylistsuccess']: bad.append((loc, t2.pl_created, want_))
-    expect(not bad, f'in 13 languages the playlist is "<translated Daily Mix> <date>" and short ({bad[:1]})')
+        want_ = 'Daily Mix ' + iso_day(t2.day)
+        if t2.pl_created != [(want_, 5)] or len(want_) >= 96 or toasts(t2) != []: bad.append((loc, t2.pl_created, want_))
+    expect(not bad, f'in 13 languages the playlist is "<Daily Mix> <date>" and short ({bad[:1]})')
     # saved once: the disc is a check (the page looks the name up in the stock playlist list at its opening and each time it comes back to the front), a tap says so
     icons = lambda t: [t.props.get((t.page['btn_dp_add'], f'style:{s}:icon')) for s in ('normal', 'over', 'pressed')]
     PLUS, CHECK = ['dp_add', 'dp_add', 'dp_add_down'], ['dp_added', 'dp_added', 'dp_added_down']
     expect(icons(t) == CHECK, f'after the tap the disc is a check ({icons(t)})')
     t.fire_page('btn_dp_add', EVT_CLICK)
-    expect(t.pl_created == [(base, 5)] and not [c for c in t.calls if c[0] in ('createPlayListItem', 'loadLocalClassList', 'addPlayList')] and toasts(t) == ['msg_playlistexist'],
+    expect(t.pl_created == [(base, 5)] and not [c for c in t.calls if c[0] in ('createPlayListItem', 'loadLocalClassList', 'addPlayList')] and toasts(t) == ['Playlist already exists'],
            f'a second tap makes no second playlist and reads nothing: the stock "Playlist Already Exists" ({toasts(t)})')
 
-    def with_lists(*names):
-        t2 = PG(); t2.world(uniq, 12); t2.boot(); t2.bitmap_ok = False
+    def with_lists(*names, locale=None):
+        t2 = PG(); t2.set_language(locale); t2.world(uniq, 12); t2.boot(); t2.bitmap_ok = False
         t2.playlists = [t2.record(album='', artist='', title=nm.replace('{day}', iso_day(t2.day)), rid=7 + k) for k, nm in enumerate(names)]
         t2.card_tap()
         return t2
@@ -780,7 +780,10 @@ def add_tests(ctx):
     t2 = with_lists('Road Trip', 'Daily Mix {day}')
     expect(icons(t2) == CHECK, f'the mix\'s playlist is in the stock list when the page opens: a check ({icons(t2)})')
     t2.fire_page('btn_dp_add', EVT_CLICK)
-    expect(t2.pl_created == [] and not [c for c in t2.calls if c[0] in ('createPlayListItem', 'addPlayList')] and toasts(t2) == ['msg_playlistexist'], 'a tap on the check makes nothing and says the playlist exists')
+    expect(t2.pl_created == [] and not [c for c in t2.calls if c[0] in ('createPlayListItem', 'addPlayList')] and toasts(t2) == ['Playlist already exists'], 'a tap on the check makes nothing and says the playlist exists')
+    legacy = pod_i18n.TEXT['Daily Mix']['ge_DE'] + ' {day}'
+    t2 = with_lists(legacy, locale='ge_DE')
+    expect(icons(t2) == CHECK and t2.pl_created == [], 'an existing localized automatic name remains unchanged and is not duplicated')
     for other in ('Daily Mix {day} (2)', 'Daily Mix 1970-01-02', 'daily mix {day}', 'Daily Mix'):
         t2 = with_lists(other)
         expect(icons(t2) == PLUS, f'"{other}" is not the mix\'s playlist: a plus ({icons(t2)})')
@@ -792,19 +795,19 @@ def add_tests(ctx):
     t2.fire_page('btn_dp_add', EVT_CLICK)
     expect(t2.pl_created == [(base, 5)] and icons(t2) == CHECK, 'and a tap saves it again')
     t2 = saver(); t2.pl_names = {base}; t2.fire_page('btn_dp_add', EVT_CLICK)
-    expect(t2.pl_created == [] and not t2.pl_rows and toasts(t2) == ['msg_playlistexist'] and icons(t2) == CHECK and globals_back(t2),
+    expect(t2.pl_created == [] and not t2.pl_rows and toasts(t2) == ['Playlist already exists'] and icons(t2) == CHECK and globals_back(t2),
            'the name taken under a plus (-2): no playlist, the stock "Playlist Already Exists", the disc a check, nothing left changed')
     t2 = saver(); t2.create_ret = -1; t2.fire_page('btn_dp_add', EVT_CLICK)
-    expect(t2.pl_created == [] and not t2.pl_rows and [c for c in t2.calls if c[0] == 'createPlayListItem'] == [('createPlayListItem', base, len(t2.playlists))] and toasts(t2) == ['msg_playlistfull'] and globals_back(t2)
+    expect(t2.pl_created == [] and not t2.pl_rows and [c for c in t2.calls if c[0] == 'createPlayListItem'] == [('createPlayListItem', base, len(t2.playlists))] and toasts(t2) == ['Playlist list is full'] and globals_back(t2)
            and icons(t2) == PLUS, 'the playlist table is full (-1): the stock "Playlist Is Full", nothing added, state put back, still a plus')
     # songs: files missing on the card are left out (the order is kept), songs already in the playlist are skipped, the ids follow the table
     t2 = saver(); [t2.present.discard(t2.songs[i]['path']) for i in (1, 4)]; t2.fire_page('btn_dp_add', EVT_CLICK)
     left = [s['path'] for i, s in enumerate(t2.songs) if i not in (1, 4)]
-    expect([r[2] for r in t2.pl_rows] == left and [r[0] for r in t2.pl_rows] == list(range(101, 111)) and toasts(t2) == ['msg_addplaylistsuccess'], f'songs whose file is gone are skipped and the rest keep the mix\'s order and consecutive ids ({len(t2.pl_rows)} added)')
+    expect([r[2] for r in t2.pl_rows] == left and [r[0] for r in t2.pl_rows] == list(range(101, 111)) and toasts(t2) == [], f'songs whose file is gone are skipped and the rest keep the mix\'s order and consecutive ids ({len(t2.pl_rows)} added)')
     t2 = saver(); [t2.present.discard(s['path']) for s in t2.songs]; t2.fire_page('btn_dp_add', EVT_CLICK)
-    expect(not [c for c in t2.calls if c[0] in ('createPlayListItem', 'loadLocalClassList', 'addPlayList')] and toasts(t2) == ['Storage unavailable'] and globals_back(t2), 'no file of the mix is on the card: the usual message and no (empty) playlist is made')
+    expect(not [c for c in t2.calls if c[0] in ('createPlayListItem', 'loadLocalClassList', 'addPlayList')] and toasts(t2) == ['No tracks available'] and globals_back(t2), 'no file of the mix is on the card: the usual message and no (empty) playlist is made')
     t2 = saver(); t2.pl_rows = [(250, 9, '/mnt/mmc/other.flac', 'o'), (160, 5, paths[0], 'x')]; t2.fire_page('btn_dp_add', EVT_CLICK)
-    expect([r[2] for r in t2.pl_rows[2:]] == paths[1:] and [r[0] for r in t2.pl_rows[2:]] == list(range(251, 262)) and toasts(t2) == ['msg_addplaylistsuccess'],
+    expect([r[2] for r in t2.pl_rows[2:]] == paths[1:] and [r[0] for r in t2.pl_rows[2:]] == list(range(251, 262)) and toasts(t2) == [],
            f'a song already in the new playlist (checkPlayListExist) is not added twice; ids continue after the table\'s largest ({[r[0] for r in t2.pl_rows[2:4]]})')
     # an asset without the disc is not ours: the window goes again
     t2 = PG(); t2.world(uniq, 12); t2.boot(); t2.widgets.pop('btn_dp_add'); t2.page.pop('btn_dp_add')
@@ -813,7 +816,7 @@ def add_tests(ctx):
 
 
 def text_tests(ctx):
-    """The texts in 13 languages, the Updated line."""
+    """The Daily Mix text does not follow the system locale."""
     expect = ctx.expect
     uniq = uniq_songs()
     font = Ttf(os.path.join(WORK, RAW, 'fonts', 'default.ttf'))
@@ -825,7 +828,7 @@ def text_tests(ctx):
         mt.set_language(loc)
         reopen(mt)
         blits, texts, styles, fills = mt.paint(0)
-        tr = lambda k: pod_i18n.TEXT[k][loc]
+        tr = lambda k: k
         got = [(t_, r) for (t_, r), s in zip(texts, styles) if s in ('label_dp_title', 'label_dp_sub', 'label_dp_upd')]
         want_ = [(D.ellipsize(wf, tr('Daily Mix'), 288), (16, 193, 288, 24)), (D.ellipsize(wf, tr('Made for You'), 288), (16, 218, 288, 17)), (D.ellipsize(wf, tr('Updated just now'), 288), (16, 239, 288, 14))]
         text_ = tr('Songs you love and some to rediscover, made fresh every day.')
@@ -838,7 +841,7 @@ def text_tests(ctx):
         pw_ = [(D.ellipsize(wf, tr('Play'), tw + 4), (gx + 24, 265, tw + 4, 40))]
         mv = (mt.s32(mt.page['img_dp_glyph']), mt.s32(mt.page['img_dp_glyph'] + 4))   # (widget_move runs demo's own code: read the struct)
         if got != want_ or dgot != lines or pgot != pw_ or mv != (gx, 263 + 14): bad.append((loc, got, want_, dgot, lines, pgot, pw_, mv))
-    expect(not bad, f'in 13 languages the page draws the model\'s lines: title, subtitle, Updated, the description wrapped in at most two lines, the pill\'s text centred with its glyph ({bad[:1]})')
+    expect(not bad, f'under all 13 system locales, the page draws the English model\'s lines: title, subtitle, Updated, the description wrapped in at most two lines, the pill\'s text centred with its glyph ({bad[:1]})')
     mt.set_language(None); reopen(mt)
     over = []
     for loc in D.LOCALES:
@@ -869,7 +872,7 @@ def text_tests(ctx):
            'a week or more: the date (Oct 23; another year: Dec 6, 2026)')
     t = PG(); t.set_language('zh_CN'); t.world(uniq, 12, made=-3 * 3600); t.boot(); t.bitmap_ok = False; t.card_tap()
     blits, texts, styles, fills = t.paint(0)
-    expect([t_ for (t_, r), s in zip(texts, styles) if s == 'label_dp_upd'] == ['3小时前更新'], 'in Chinese the age leads: 3小时前更新')
+    expect([t_ for (t_, r), s in zip(texts, styles) if s == 'label_dp_upd'] == ['Updated 3h ago'], 'the date stays English under Chinese system settings')
     # the page left open: the line goes on ageing (the age timer), redrawn only when it reads otherwise; none at the back
     t = PG(); t.world(uniq, 12, made=-30); t.boot(); t.bitmap_ok = False; t.card_tap(); t.paint(0)
     upd = lambda: [t_ for (t_, r), s in zip(t.paint(0)[1], t.paint(0)[2]) if s == 'label_dp_upd']
