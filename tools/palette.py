@@ -81,7 +81,8 @@ NEUTRAL_FILL = (0xEE, 0xEE, 0xEC)   # what the swatch of Neutral shows: today's 
 # (the pull-down's volume and brightness, the volume page, the other progress bars, the CD ring, the date selector's edge), the picker check and the playing wave: single-colour art whose
 # pixels run from the dark track (ACC_TRACK_R) to the fill (ACC_FILL_R) and go to the accent by how light they are. SWITCH: the on switch (track #EEEEEC to the accent, knob #141414 to white).
 # PRESS: the settings card's pressed pieces, mix(card, accent, ACC_TINT %). Pressed rows' glyphs have no twin image of their own: nothing to tint.
-ACCENT_FILL = ('vol_progress', 'volume_fg', 'drop_fg', 'eq_plan', 'other_progress', 'cdprogress_bar', 'datetime_back', 'pod_check', 'np_row_playing')
+ACCENT_FILL = ('vol_progress', 'volume_fg', 'drop_fg', 'eq_plan', 'other_progress', 'cdprogress_bar', 'datetime_back', 'pod_check', 'np_row_playing',
+               'pod_vol_fill', 'pod_volhud_fill')
 ACCENT_SWITCH = ('sset_on',)
 ACCENT_PRESS = tuple(f'pod_cd_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cdl_{p}_down' for p in ('single', 'top', 'mid', 'bot'))
 # DISC: the pull-down's ON tiles, a filled white disc with a #141414 glyph (or a glyph cut out of the disc): white to the accent, the dark glyph stays dark (ACC_KNOB_R), a pixel between moves by its lightness.
@@ -97,7 +98,8 @@ ACCENT_GLYPH = ('pod_ic_', 'fo_ic_', 'pod_ci_', 'rm_ic_', 'pod_sb_download')
 ACCENT_GLYPH_STOCK = ('player_albuminfo', 'player_songerinfo', 'p_add', 'p_multiple', 'p_abrepeat', 'p_delete',
                       'pc_ic_import', 'pc_ic_speed', 'pc_ic_refresh', 'pc_ic_select', 'pc_ic_check', 'pc_ic_down', 'pc_ic_undo', 'pc_ic_trash',
                       'pl_ic_new', 'pl_ic_import', 'pl_ic_export', 'pl_ic_delete', 'batchadd_fav', 'batchadd_playlist', 'sg_tick', 'mulselected',
-                      'ah_pill_down', 'dp_pill_down')
+                      'ah_pill_down', 'dp_pill_down', 'np_random', 'np_cycle', 'np_cycle1', 'np_fav', 'np_save',
+                      'p_random', 'p_cycle', 'p_cycle1')
 # TILE: the Podcasts Library rows' tiles (patch/podcasts.c; a #1C1C1E rounded square, ACC_TILE, with a white glyph on it): white goes to the accent, the square stays exactly #1C1C1E, the antialiased glyph edge
 # between blends by lightness (the disc rule with the tile's grey as the fixed end). Their pod_ic_ prefix is why they are in GLYPH_NOT (the glyph rule would paint the whole square).
 ACCENT_TILE = ('pod_ic_dltile', 'pod_ic_subtile', 'pod_ic_savetile', 'pod_ic_discovertile')

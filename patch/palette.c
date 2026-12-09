@@ -179,6 +179,8 @@ int pal_accent(void) {
     return pal.acc_on;
 }
 
+int pal_accent_cached(void) { return pal.acc_on; }
+
 int pal_active(void) {
     if (!pal.read) pal_load();
     return pal.on || pal.tint_on || pal.acc_on; /* (tint_on implies acc_on) */
@@ -301,6 +303,13 @@ int pal_accent_set(int index) {
 }
 
 unsigned pal_fill(void) { return pal_accent_color(pal_accent()); }
+
+unsigned pal_control_fill(unsigned neutral, int pressed) {
+    int a = pal_accent();
+    unsigned c = pal_accent_color(a);
+    if (!a) return neutral;
+    return pressed ? 0xff000000u | pal_mix(0, c, 84) : c;
+}
 
 unsigned pal_matte_progress(void) {
     int accent = pal_accent();
@@ -691,23 +700,26 @@ static void tint_image(void *bitmap, unsigned acc, int flat) {
 /* The palette's image rule: the accent's tint of the images it owns (tinted instead of flipped, whatever the background), else the background's (Light: light_image). */
 static void pal_image(const char *name, void *bitmap) {
     int kind = -1;
-    unsigned acc;
+    unsigned acc, first, mask;
     if (!name || !*name || !bitmap) return;
     acc = pal_accent_color(pal_accent());
     if (acc != ACC_NEUTRAL_WORD) {
-        if (in_names(name, fill_names))
+        first = (unsigned char)*name - 'a';
+        mask = first < 26 ? 1u << first : 0;
+        if ((mask & ACCENT_FILL_START) && in_names(name, fill_names))
             kind = 0;
-        else if (in_names(name, switch_names))
+        else if ((mask & ACCENT_SWITCH_START) && in_names(name, switch_names))
             kind = 1;
-        else if (in_names(name, press_names))
+        else if ((mask & ACCENT_PRESS_START) && in_names(name, press_names))
             kind = 2;
-        else if (in_names(name, disc_names))
+        else if ((mask & ACCENT_DISC_START) && in_names(name, disc_names))
             kind = 3;
-        else if (in_names(name, tile_names))
+        else if ((mask & ACCENT_TILE_START) && in_names(name, tile_names))
             kind = 5;
-        else if (in_names(name, shuf_names))
+        else if ((mask & ACCENT_SHUFDOWN_START) && in_names(name, shuf_names))
             kind = 6;
-        else if ((has_prefix(name, glyph_names) && !in_names(name, glyph_not)) || in_names(name, glyph_stock))
+        else if ((has_prefix(name, glyph_names) && (!(mask & ACCENT_GLYPH_NOT_START) || !in_names(name, glyph_not))) ||
+                 ((mask & ACCENT_GLYPH_STOCK_START) && in_names(name, glyph_stock)))
             kind = 4;
     }
     if (kind >= 0)

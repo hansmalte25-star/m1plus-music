@@ -86,6 +86,7 @@ int search_open_src_in(const lib_src_t *src, int scope);
 #define SE_TICK_MS 40 /* the page's one timer: the debounce counts these, the covers load one a tick */
 #define SE_DEBOUNCE 5 /* ticks without a key before the results refresh: 200 ms */
 #define SE_SCAN_ROWS 384 /* local candidate records per timer tick, across all types */
+#define SE_CHIP_ON_RGB 0xffeae5e5u /* #E5E5EA neutral selected pill; dark label on top */
 #define SE_DEBOUNCE_SRC 12 /* the same for a source, which asks a server: 480 ms */
 
 /* The matcher for a list of titles (the Podcasts page's search inside one show, patch/pcfind.c; docs/modules/podcasts.md "Search inside a show"): the folding, terms and Chinese initials of this

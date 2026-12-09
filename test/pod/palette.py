@@ -728,6 +728,17 @@ def accent_image_tests(ctx):
     expect(costs[worst] < 12000000, f'the dearest tint ({worst}, {Image.open(os.path.join(d, worst + ".png")).size}) costs {costs[worst]:,} instructions once, when it is decoded')
     print('  accent image tint cost, instructions: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(costs.items(), key=lambda kv: -kv[1])))
     # the tint is what the design says
+    for ac in L.ACCENTS[1:]:
+        rgb = L.ACCENT_RGB[ac]
+        for nm in ('pod_vol_fill', 'pod_volhud_fill', 'np_random', 'np_cycle', 'np_cycle1', 'np_fav', 'np_save',
+                   'p_random', 'p_cycle', 'p_cycle1'):
+            im = Image.open(os.path.join(d, nm + '.png')).convert('RGBA')
+            out = L.render_image(nm, im, 'black', ac)
+            expect(out.getchannel('A').tobytes() == im.getchannel('A').tobytes() and
+                   any(p[:3] == rgb and p[3] for p in out.getdata()), f'{nm}: {ac} colors active ink, preserving its mask')
+    expected_neutral = ('pod_vol_track', 'pod_volhud_track', 'np_order', 'np_unfav', 'np_unsave', 'p_order',
+                        'dm_home_shuffle', 'dm_home_remix', 'dm_home_playlist')
+    expect(all(L.accent_kind(nm) is None for nm in expected_neutral), 'tracks, inactive controls and multicolor Daily Mix tiles stay outside accent mapping')
     sw = Image.open(os.path.join(d, 'sset_on.png')).convert('RGBA')
     out = L.render_image('sset_on', sw, 'black', 'green')
     cx = [p for p in out.getdata() if p[3] == 255]

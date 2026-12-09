@@ -53,6 +53,7 @@
 #include "upnext.h"
 #include "qhist.h"
 #include "nextalbum.h"
+#include "palette.h"
 
 #define ROW LIST_ROW_H
 #define QP_AHEAD 2 /* rows kept beyond the view in the scroll direction */
@@ -79,7 +80,7 @@ static struct {
     int hdown; /* a press began on History's Clear (its text shows its pressed colour) */
     int posw; /* the position text's width (px) */
     unsigned hd[GRID_TEXT], pos[GRID_TEXT]; /* the folder's name and "5 of 17", wide, cut to their room (qp_texts) */
-    int mode; /* what the pills show: stock's repeat mode, plus 0x100 while the Shuffle flag is on */
+    int mode, accent; /* what the pills show: repeat mode, Shuffle flag and active accent */
     unsigned hkey; /* the cover key of the header's track */
     int press; /* the row under the finger, + 1 */
     int down; /* the row a press began on, + 1 */
@@ -507,7 +508,9 @@ static void qp_pill(void *btn, int on, const char *icon) {
              icon); /* the dark glyph on the light fill, the white one on the dark fill */
     for (i = 0; i < 4; ++i) {
         memset(v, 0, sizeof v);
-        value_set_uint32(v, i == 2 ? (on ? QP_PILL_ON_DOWN : QP_PILL_OFF_DOWN) : (on ? QP_PILL_ON : QP_PILL_OFF));
+        value_set_uint32(v, on       ? pal_control_fill(i == 2 ? QP_PILL_ON_DOWN : QP_PILL_ON, i == 2)
+                            : i == 2 ? QP_PILL_OFF_DOWN
+                                     : QP_PILL_OFF);
         snprintf(name, sizeof name, "%s:bg_color", state[i]);
         widget_set_style(btn, name, v);
         snprintf(name, sizeof name, "style:%s:icon", state[i]);
@@ -520,6 +523,7 @@ static int qp_mode(void) { return mclGetPlayMode() | (pod_shuffle_on() ? 0x100 :
 static void qp_pills(void) {
     int mode = mclGetPlayMode();
     qp.mode = qp_mode();
+    qp.accent = pal_accent();
     qp_pill(qp.btn_shuffle, pod_shuffle_on(), "sg_shuffle");
     qp_pill(qp.btn_repeat, mode == MODE_REPEAT_ALL || mode == MODE_REPEAT_ONE,
             mode == MODE_REPEAT_ONE ? "sg_repeat1" : "sg_repeat");
@@ -767,7 +771,10 @@ static void qp_sync(void) {
         return;
     }
     row = qp_playing_row();
-    if (qp_mode() != qp.mode) qp_mode_changed();
+    if (qp_mode() != qp.mode)
+        qp_mode_changed();
+    else if (qp.accent != pal_accent())
+        qp_pills();
     if (row != qp.row)
         qp_load(0);
     else if (qp_fold() != qp.fold ||

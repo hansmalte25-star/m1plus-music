@@ -28,6 +28,7 @@
 #include "i18n.h"
 #include "peqout.h"
 #include "entries.h"
+#include "palette.h"
 
 #define volume_word (*(volatile int *)G_VOLUME)
 #define bt_volume (*(volatile int *)BT_VOLUME)
@@ -59,7 +60,21 @@ static void vp_text(void *win) {
 /* The bar's images (none: no memory or an asset that is not ours: nothing is painted). */
 static struct {
     void *win, *track, *fill, *ink, *glyph;
+    int accent;
 } vb __attribute__((section(".scratch")));
+
+/* Private bitmap copies outlive image-manager cache eviction. Refresh only at UI
+ * lifecycle/interaction events, never in paint; a failed reload retains the last valid bitmap. */
+static void vol_fill_refresh(void *win, void **fill, int *old, const char *name, int w, int h) {
+    int accent = pal_accent_cached();
+    void *bmp;
+    if (*fill && *old == accent) return;
+    bmp = m1_asset_rgba(win, name, w, h, 0);
+    if (!bmp) return;
+    if (*fill) bitmap_destroy(*fill);
+    *fill = bmp;
+    *old = pal_accent_cached(); /* the image hook may have initialized it */
+}
 
 static int vp_value(void) {
     int v = headset_output == VOLP_BLUETOOTH ? bt_volume : volume_word;
@@ -155,6 +170,7 @@ static int vp_key(void *win, void *e) {
 
 static int vp_fg(void *win, void *e) {
     (void)e;
+    if (vb.win == win) vol_fill_refresh(win, &vb.fill, &vb.accent, "pod_vol_fill", VB_W, VB_H);
     vp_refresh(win); /* a picker or Volume & Sound may have changed the volume, or a strip left volume_showpage at 1 */
     return RET_OK;
 }
@@ -172,7 +188,7 @@ void volpage_opened(void *win) {
     if (bar) {
         vb.win = win;
         vb.track = m1_asset_rgba(win, "pod_vol_track", VB_W, VB_H, 0);
-        vb.fill = m1_asset_rgba(win, "pod_vol_fill", VB_W, VB_H, 0);
+        vol_fill_refresh(win, &vb.fill, &vb.accent, "pod_vol_fill", VB_W, VB_H);
         vb.ink = m1_asset_rgba(win, "pod_vol_ink", VB_ICON, VB_ICON, 0);
         vb.glyph = m1_asset_rgba(win, "pod_ci_volume", VB_ICON, VB_ICON, 0);
         widget_on(bar, EVT_BEFORE_PAINT, (void *)vp_paint, (void *)0);
@@ -224,6 +240,7 @@ int vol_tap_open(const char *name, int ctx) {
 static struct {
     void *win, *view, *label, *track, *fill, *ink, *glyph;
     unsigned timer;
+    int accent;
 } vh __attribute__((section(".scratch")));
 
 static void vh_free(void) {
@@ -305,7 +322,7 @@ static int vh_make(void *win) {
     widget_set_sensitive(view, 0);
     vh.label = label_create(view, 0, 0, VH_W, VH_H);
     vh.track = m1_asset_rgba(win, "pod_volhud_track", VH_W, VH_H, 0);
-    vh.fill = m1_asset_rgba(win, "pod_volhud_fill", VH_W, VH_H, 0);
+    vol_fill_refresh(win, &vh.fill, &vh.accent, "pod_volhud_fill", VH_W, VH_H);
     vh.ink = m1_asset_rgba(win, "pod_vol_ink", VB_ICON, VB_ICON, 0);
     vh.glyph = m1_asset_rgba(win, "pod_ci_volume", VB_ICON, VB_ICON, 0);
     if (!vh.label || !vh.track || !vh.fill || !vh.ink || !vh.glyph ||
@@ -338,7 +355,11 @@ int vol_key_open(void *event, int ctx) {
         vh_gone(old, (void *)0);
         widget_destroy(old);
     }
-    if (!vh.view && !vh_make(win)) return vh_stock(ctx);
+    if (!vh.view) {
+        if (!vh_make(win)) return vh_stock(ctx);
+    } else {
+        vol_fill_refresh(win, &vh.fill, &vh.accent, "pod_volhud_fill", VH_W, VH_H);
+    }
     n = widget_count_children(win);
     if (n > 1 && widget_get_child(win, n - 1) != vh.view)
         widget_restack(vh.view, n - 1); /* over a child the window made after the HUD */

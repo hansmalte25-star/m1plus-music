@@ -44,6 +44,7 @@
 #include "pins.h"
 #include "picker.h"
 #include "artistphoto.h"
+#include "palette.h"
 
 #define SE_TIERS 5 /* exact, prefix phrase, inner phrase, loose prefix, loose terms */
 #define SE_TERMS 8 /* terms taken from the query (the rest are ignored) */
@@ -1110,6 +1111,12 @@ static int se_on_paint(void *ctx, void *e) {
 /* The chips: the selected one's pill is a view behind (se.chl, moved under it); the other chips' pills and the texts are painted here, the selected one's text in the dark style over its pill. */
 static int se_chip_w(int i) { return se.chip_x[i + 1] - se.chip_x[i] - SE_CHIP_GAP; }
 
+static void se_chip_color(void) {
+    unsigned v[4] = {0};
+    value_set_uint32(v, pal_control_fill(SE_CHIP_ON_RGB, 0));
+    widget_set_style(se.chl, "normal:bg_color", v);
+}
+
 static void se_chip_fx(void) {
     widget_move(se.chl, se.chip_x[se.chip] - se.chip_sx, SE_CHIP_Y);
     widget_resize(se.chl, se_chip_w(se.chip), SE_CHIP_H);
@@ -1580,6 +1587,7 @@ static int se_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     fs_dirty(); /* (stock's Now Playing star may have changed the favourites while this page was away) */
+    if (se.chl) se_chip_color();
     if (se.win && se.loaded && !se_valid()) {
         se.wait = 1;
         se_kick();
@@ -1667,6 +1675,7 @@ static int se_open(int scope, const lib_src_t *src) {
     widget_on(se.field, EVT_POINTER_UP, se_on_field, (void *)0);
     se_chips_setup();
     se.chip = se.lo;
+    se_chip_color();
     se_chip_fx();
     m1_show(se.list, 0);
     m1_show(se.status, 0);

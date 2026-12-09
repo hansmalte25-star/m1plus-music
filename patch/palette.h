@@ -17,6 +17,7 @@ enum { PAL_NEUTRAL = 0, PAL_RED, PAL_ORANGE, PAL_GREEN, PAL_TEAL, PAL_PURPLE, PA
  * while it is not. */
 int pal_background(void);
 int pal_accent(void);
+int pal_accent_cached(void); /* effective accent without initializing the palette or touching storage */
 int pal_active(void);
 
 /* The one colour mapping entry point: a colour (color_t: bytes r, g, b, a) as the painter should get it, background then accent. */
@@ -34,6 +35,7 @@ int pal_accent_saved(void);
 int pal_accent_set(int index);
 unsigned pal_accent_color(int index);
 unsigned pal_fill(void);
+unsigned pal_control_fill(unsigned neutral, int pressed); /* active control with dark ink on the fill */
 unsigned pal_matte_progress(void); /* accent ink readable on the Matte mini-player's light plate */
 
 /* A colour (color_t: bytes r, g, b, a) as the payload draws it: flipped in Light Mode when neutral, else as it is. A clear colour (alpha 0) stays clear. */

@@ -155,6 +155,9 @@ the Show page's Latest Episode pill, Now Playing's and Radio's transport buttons
 | Element | Rule |
 |---|---|
 | Own progress fills (Home cache pill, Podcasts refresh dialog, Update download popup) | role `#EBEBEC` becomes the accent; the track stays neutral |
+| Volume page and key HUD | only the fill mask is tinted; track and over-fill dark speaker ink stay unchanged |
+| Queue's active shuffle/repeat and Search's selected chip | `pal_control_fill`; the glyph or label stays dark, inactive controls stay neutral |
+| Now Playing and stock queue mode glyphs | only shuffle/repeat and filled favorite/bookmark glyphs take the accent; inactive glyphs stay neutral |
 | Pressed rows of bottom sheets and floating cards | role `#FFFFFD10` (white at 6 % alpha over glass) becomes the accent at 22 % alpha, so the glass shows through |
 | Index rail selected-letter disc | `pal_fill()`; the letter on it stays black (the rule of every accent fill) |
 | Cover Flow Slider swell (dragged) | the ticks turn from the ink to `pal_fill()` by the swell's Gaussian (the peak tick is the accent); the needle stays the ink, the far ticks, the dot and the resting ticks grey |
@@ -165,8 +168,8 @@ the Show page's Latest Episode pill, Now Playing's and Radio's transport buttons
 
 Stock pages using `btn_tab_style` / `btn_tablerow_style` press in the accent.
 
-Still neutral on purpose: on-states drawn as light grey (Queue lit, selected chip, segmented
-thumb, keyboard shift), navbar glyphs, chevrons, text, hairlines, card backgrounds, the keyboard,
+Still neutral on purpose: the segmented thumb, navbar glyphs, chevrons, ordinary text, hairlines,
+card backgrounds, inactive keyboard keys,
 lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' tracks and grid.
 
 ## Background
