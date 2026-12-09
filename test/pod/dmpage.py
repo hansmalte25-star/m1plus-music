@@ -237,7 +237,7 @@ def page12(count=False):
 
 def opened(n=12, fav=(), cover_rows=None, mk=None, bmp=True, **world):
     t = PG(**(mk or {})); t.world(uniq_songs(), n, fav=fav, **world); t.boot()
-    t.bitmap_ok = bmp      # (the tests that do not look at pictures make none: the art is 14 million instructions)
+    t.bitmap_ok = bmp      # (the tests that do not look at pictures make none)
     for i in (range(n) if cover_rows is None else cover_rows): t.cover(t.songs[i]['artist'], t.songs[i]['album'], (60 + i * 7 % 150, 120, 200 - i * 5 % 150))
     t.bmps0 = set(t.bitmaps)     # the bitmaps before the page (the free test)
     t.card_tap()
@@ -246,6 +246,16 @@ def opened(n=12, fav=(), cover_rows=None, mk=None, bmp=True, **world):
 def tick(t, count=40000000):
     t.call(PSYMS['dp_on_load'], count=count)
     return list(t.calls)
+
+def finish_art(t):
+    """Run the existing loader to its end; get peak and total emulator cost."""
+    costs = []
+    for _ in range(24):
+        cs = tick(t)
+        costs.append(t.icount if t.counting else 0)
+        if not any(c[0] == 'timer_add' for c in cs): break
+    return max(costs), sum(costs)
+
 
 def reopen(t):
     t.fire_page_window(EVT_DESTROY)
@@ -382,16 +392,23 @@ def open_tests(ctx):
            f'a tap on the card opens ui/m1plus_dailymix.bin and not the stock Songs page ({[c[:2] for c in calls if c[0] in ("window_open", "navigator_to_with_context")]})')
     looked = [c[1] for c in calls if c[0] == 'widget_lookup']
     expect(all(n in looked for n in PAGE_WIDGETS if n != 'label_title'), 'it looks up the list, the content view, the buttons and the seven style labels by name')
+    cost_open = m.icount if PERF else 0
+    expect(not any((bw, bh) == (D.DP_W, D.DP_ART_H) for _, bw, bh in m.bitmaps.values()),
+           'the tap does not allocate or prepare the art bitmap')
+    pre_blits, pre_texts, pre_styles, _ = m.paint(0)
+    expect(any(s == 'label_dp_row' for s in pre_styles) and len(pre_texts) > 5 and
+           not any(b[1][2:] == (D.DP_W, D.DP_ART_H) for b in pre_blits),
+           'the first frame shows the playlist on its final tint before artwork is ready')
+    peak, total = finish_art(m)
     paint_arts = [(b, v) for b, v in m.bitmaps.items() if (v[1], v[2]) == (D.DP_W, D.DP_ART_H)]
     expect(len(paint_arts) == 1, 'one 320 x 180 art bitmap')
     data, w_, h_ = paint_arts[0][1]
     pxs = struct.unpack(f'<{w_ * h_}I', bytes(m.u.mem_read(data, w_ * h_ * 4)))
     mdl_rows, mdl_tint = D.page_art(m.tones, m.aseed)
-    expect(list(pxs) == [word_of(px) for row in mdl_rows for px in row], 'the art the payload made at open equals pod_dailymix.page_art pixel for pixel')
+    expect(list(pxs) == [word_of(px) for row in mdl_rows for px in row], 'the completed deferred art equals pod_dailymix.page_art pixel for pixel')
     if PERF:
-        cost_open = m.icount
-        print(f'  (opening the page: {cost_open} instructions for the card tap, art 320 x 180 included)')
-        expect(cost_open < 25_000_000, f'opening the page costs under 25 million instructions ({cost_open}; about 20 ms on the device)')
+        print(f'  (page tap: {cost_open} instructions; loader: peak {peak}, total {total}; Unicorn only)')
+        expect(cost_open < 1_500_000 and peak < 2_500_000, 'bounded first-frame and loader costs in the emulator')
     flags = struct.unpack('<H', m.u.mem_read(paint_arts[0][0] + O['BITMAP_FLAGS'], 2))[0]
     expect(flags & 1, 'the art bitmap is flagged opaque (a plain blit)')
     tw = 0xff000000 | mdl_tint[0] | mdl_tint[1] << 8 | mdl_tint[2] << 16
@@ -427,6 +444,14 @@ def paint_tests(ctx):
     """Paint: the header at the top, in window coordinates; scrolled into the rows."""
     expect = ctx.expect
     m, _ = page12()
+    for _ in range(5): tick(m)     # the four covers first, then one art slice
+    expect(any((w, h) == (D.DP_W, D.DP_ART_H) for _, w, h in m.bitmaps.values()) and
+           not [b for b in m.paint(0)[0] if b[1][2:] == (D.DP_W, D.DP_ART_H)],
+           'a started but incomplete background remains invisible')
+    m.fire_page_window(EVT_BG)
+    expect(not tick(m), 'a stale loader callback while covered does no work')
+    m.fire_page_window(EVT_FG)
+    finish_art(m)
     blits, texts, styles, fills = m.paint(0)
     art_b = [b for b in blits if b[1][2:] == (D.DP_W, D.DP_ART_H)]
     expect(len(art_b) == 1 and art_b[0][2] == (0, 0, D.DP_W, D.DP_ART_H) and art_b[0][1] == (0, 0, D.DP_W, D.DP_ART_H) and m.oy_after == 30 - 0, 'at the top the art is one blit of the whole bitmap at (0, 0), full width; the canvas origin is put back')
@@ -524,7 +549,7 @@ def loader_tests(ctx):
     expect(len(rows_b) == 6 and all(b[0] == ph for b in rows_b), 'before the loader runs every visible row shows the one placeholder')
     m.pscroll(0)
     got = []
-    for _ in range(8):
+    for _ in range(24):
         cs = tick(m)
         got += [c[1] for c in cs if c[0] == 'widget_load_image']
         if 'timer_add' not in [c[0] for c in cs]: break
@@ -858,7 +883,7 @@ def text_tests(ctx):
     t.calls.clear(); t.fire_page_window(EVT_BG)
     expect(('timer_remove', 0x777) in t.calls and 'timer_add' not in [c[0] for c in t.calls], 'at the back the age timer stops')
     t.calls.clear(); t.fire_page_window(EVT_FG)
-    expect([c[1] for c in t.calls if c[0] == 'timer_add'] == [PSYMS['dp_on_age']], 'in front again it is armed again')
+    expect([c[1] for c in t.calls if c[0] == 'timer_add'] == [PSYMS['dp_on_age'], PSYMS['dp_on_load']], 'in front again the age and image workers are both re-armed')
     t = PG(); t.world(uniq, 12, made=None); t.boot(); t.bitmap_ok = False; t.card_tap()
     expect([c[1:] for c in t.calls_all if c[0] == 'timer_add' and c[1] == PSYMS['dp_on_age']] == [(PSYMS['dp_on_age'], 60000)], 'an M1X2 file (no made time): once a minute')
     # an M1X2 file (no made time; read until the next mix replaces it): the day against today
@@ -937,7 +962,7 @@ def free_tests(ctx):
     t.fire_page_window(EVT_DESTROY)
     destroyed = [c for c in t.calls if c[0] == 'bitmap_destroy']
     expect(len(set(t.bitmaps) - set(t.bmps0)) == 0 and len(destroyed) >= live_before - len(t.bmps0), f'closing destroys every bitmap the page made: the art, the ring ({len(destroyed)} of {live_before - len(t.bmps0)})')
-    expect(len([c for c in t.calls if c[0] == 'free']) >= 25 * 4 and [c for c in t.calls if c[0] == 'timer_remove'] in ([], [('timer_remove', 0x777)]), 'closing frees the 25 song copies (their strings) and removes the loader timer')
+    expect(len([c for c in t.calls if c[0] == 'free']) >= 25 * 4 and [c for c in t.calls if c[0] == 'timer_remove'] == [('timer_remove', 0x777)] * 2, 'closing with a partially filled bitmap frees the 25 song copies and removes both timers')
     calls = t.card_tap()
     expect([c for c in calls if c[0] == 'window_open'] and t.paint(0)[1], 'a second open works')
     t.call(PSYMS['dp_on_destroy'], a0=0x1234, a1=0, count=1000000)

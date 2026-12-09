@@ -5,8 +5,8 @@ the compiled payload runs under Unicorn on the Home menu as real widget structs 
 scroll_view and pointer code) with the stock library, playlist table, clock and canvas mocked. The checks:
   constants     patch/offsets.inc against the Python models, the sRGB table, the stock addresses and calls the playlist sequence is mirrored from
   assets        the section's widgets, the Home Screen rows (a switch, an action row without a chevron), the disc images
-  files         the mix file and the art file read strictly (a corpus of broken files against the model), the switch file
-  art           the generator in C against pod_dailymix.art, pixel for pixel (RGB565 file and bitmap with its blended corners), over palettes and seeds
+  files         the mix file read strictly (broken files against the model), the switch file
+  art           old Home caches must not be read, written or turned into a resident bitmap
   mix           the whole job on a library: the picks against pod_mix.select, the constraints, the playlist written with the stock calls (header, songs, ids),
                 yesterday's playlist removed, the files, the card; Regenerate; every failure leaving yesterday's mix; the cost in instructions
   text          the title and artists lines in 13 languages against the Python wrap
@@ -194,7 +194,6 @@ def written(m, logs):
     return out
 
 
-def words_of(rows): return [D.rgb565(px) for row in rows for px in row]
 
 # ---- fixtures: each section builds what it needs with these; nothing is kept from one section to the next
 WALL, TZ = 1800000000, 3600 * 5     # the job tests' clock: the wall time and the zone
@@ -415,7 +414,7 @@ def setting_tests(ctx):
 
 
 def file_tests(ctx):
-    """The mix file and the art file, read strictly."""
+    """The mix file, read strictly."""
     expect = ctx.expect
     day0 = day_of(WALL)
     good = mix_file()
@@ -453,61 +452,24 @@ def file_tests(ctx):
     mm.fs[SET] = b'1\n'; mm.hide_all(); mm.start_dm()
     st = mm.stack()
     expect(mm.up() and st.index('daily') + 1 == st.index('shelf') and st[-1] == 'pad' and st.index('daily') == 8, f'a valid mix with the switch on: the section is shown after the shown rows, right before the shelf ({st})')
-    art_ok = art_file()
-    m3 = DM(); m3.fs[MIX] = good; m3.fs[ART] = art_ok; m3.fs[SET] = b'0\n'; m3.start_dm(); m3.clock = 1
-    m3.call(PSYMS['dm_tick'], a0=0, count=2000000)
-    expect(not m3.bitmaps and 'timer_add' not in m3.names() and not m3.up(), 'with the card off the art file is not read and no bitmap is made (the timer ends)')
-    m3.fs[SET] = b'1\n'; m3.fire(EVT_FG)
-    m3.ticks()
-    expect(len(m3.bitmaps) == 1 and m3.up(), 'switched on, the menu in front again: the section is up and its art is read')
-    expect(X.parse_art(art_ok, 0x0badf00d) is not None and X.parse_art(art_ok, 1) is None and X.parse_art(art_ok[:-1], 0x0badf00d) is None and X.parse_art(b'M1XB' + art_ok[4:], 0x0badf00d) is None
-           and X.parse_art(art_ok[:100] + b'\0\0' + art_ok[102:], 0x0badf00d) is None and len(art_ok) == 16 + W * H * 2, 'the art file model: size, magic, art seed and checksum')
-    # the card reads a valid art file into its bitmap (the corners blended into black); a bad one makes the art again
-    words = [(x * 7 + y * 3) & 0xffff for y in range(H) for x in range(W)]
-    mm = DM(count=PERF); mm.fs[MIX] = good; mm.fs[ART] = X.dump_art(words, 0x0badf00d); mm.start_dm(); mm.clock = 1
-    c0 = mm.ticks()
-    bm = [b for b in mm.bitmaps]
-    data, bw, bh = mm.bitmaps[bm[-1]]
-    px = struct.unpack(f'<{W * H}I', bytes(mm.u.mem_read(data, W * H * 4)))
-    exp_rows = [[D.expand565(words[y * W + x]) for x in range(W)] for y in range(H)]
-    D.round_corners(exp_rows)
-    exp_px = [0xff000000 | r | g << 8 | b_ << 16 for row in exp_rows for r, g, b_ in row]
-    expect((bw, bh) == (W, H) and list(px) == exp_px and len(c0) == 1,
-           f'a valid art file is read into the 296 x 220 bitmap, expanded from RGB565 with the four 12 px corners blended into black, in one tick ({c0[0]} instructions)')
-    expect(px[0] == 0xff000000 and px[W * H - 1] == 0xff000000 and px[W * (H - 1)] == 0xff000000 and px[W - 1] == 0xff000000 and px[W // 2] != 0xff000000, 'the corner pixels are black, the top middle is not')
-    for name, data_ in (('wrong art seed', X.dump_art(words, 5)), ('short', art_ok[:-2]), ('bad checksum', art_ok[:200] + b'\x55' + art_ok[201:]), ('bad magic', b'XXXX' + art_ok[4:])):
-        m2 = DM(); m2.fs[MIX] = good; m2.fs[ART] = data_; m2.start_dm(); m2.clock = 1
-        cs = m2.ticks()
-        wrote = m2.fs.get(ART)
-        expect(len(cs) > 5 and wrote and X.parse_art(wrote, 0x0badf00d) is not None, f'{name}: the art is made again from the mix\'s tones and seed and written ({len(cs)} ticks)')
-
 
 def art_tests(ctx):
-    """The art in C against the model, pixel for pixel."""
+    """The static Home card ignores old art cache bytes, including valid caches."""
     expect = ctx.expect
-    tones, day0, rnd = TONES, day_of(WALL), random.Random(1234)
-    arts = [(tones, 0x0badf00d), ([(30, 30, 45)] * 2, 3), ([(255, 255, 255), (250, 250, 210)], 99), ([(255, 255, 0), (0, 255, 0), (255, 255, 120)], 12345),
-            ([(0, 255, 255), (255, 0, 255), (255, 255, 0), (255, 255, 255)], 0xdeadbeef), ([(128, 128, 128), (60, 60, 60), (200, 200, 200)], 7), ([(10, 10, 12)] * 2, 0)]
-    arts += [([tuple(rnd.randrange(256) for _ in range(3)) for _ in range(rnd.randrange(2, 5))], rnd.getrandbits(32) | 1) for _ in range(1)]
-    worst_cost, total_cost, nart = 0, 0, 0
-    ma = DM(count=PERF)
-    bad = []
-    for k, (tn, seed) in enumerate(arts):
-        mix = X.dump_mix(day0, 0x1111, seed & 0xffffffff, 0, tn, ['Radiohead'], PATHS)
-        ma.fs[MIX] = mix; ma.fs.pop(ART, None); ma.hide_all(); ma.start_dm(); ma.clock = 1
-        cs = ma.ticks()
-        rows, a64 = D.art(tn, seed)
-        want = X.dump_art(words_of(rows), seed & 0xffffffff)
-        got = ma.fs.get(ART)
-        if PERF: total_cost += sum(cs); worst_cost = max(worst_cost, max(cs)); nart += 1
-        data, _, _ = ma.bitmaps[list(ma.bitmaps)[-1]]
-        pxs = struct.unpack(f'<{W * H}I', bytes(ma.u.mem_read(data, W * H * 4)))
-        er = [[tuple(px) for px in row] for row in rows]; D.round_corners(er)
-        if got != want or list(pxs) != [0xff000000 | r | g << 8 | b_ << 16 for row in er for r, g, b_ in row]: bad.append((k, got is not None and got == want))
-    expect(not bad, f'the card art made by the payload equals pod_dailymix.art + the blended corners, byte for byte (the file) and pixel for pixel (the bitmap), on {len(arts)} palettes and seeds ({bad})')
-    if PERF:
-        print(f'  (art: {total_cost // nart} instructions for one card on average over {nart}, at most {worst_cost} in one tick of {O["DM_ROWS"]} rows)')
-        expect(worst_cost < 3_000_000, f'one art tick stays under 3 million instructions ({worst_cost})')
+    valid = art_file()
+    for data in (None, valid, valid[:-1], b"M1XB" + valid[4:], valid[:100] + bytes((valid[100] ^ 1,)) + valid[101:]):
+        m = DM(count=PERF)
+        m.fs[MIX] = mix_file()
+        if data is not None: m.fs[ART] = data
+        m.fs[SET] = b'0\n'
+        m.start_dm(); started = list(m.calls); m.clock = 1; m.ticks()
+        expect(not m.up() and not m.bitmaps, 'switch off: no bitmap and no visible card')
+        m.fs[SET] = b'1\n'
+        m.fire(EVT_FG); m.ticks()
+        logs = [started, *m.tick_log, m.calls]
+        expect(m.up() and not m.bitmaps and m.fs.get(ART) == data and ART not in written(m, logs)
+               and not any(c[0] == 'open' and c[1] == ART for log in logs for c in log),
+               'the valid saved mix opens without I/O on the old cache or an unused bitmap')
 
 
 def job_tests(ctx):
@@ -543,13 +505,12 @@ def job_tests(ctx):
     classes = {c[1] for log in m.tick_log for c in log if c[0] == 'loadLocalClassList'}
     expect(classes <= {CLS_LIB, CLS_REC, CLS_OFT, CLS_FAV, CLS_ALB}, f'the job reads the library, Most Played, Recently Played, Favourites and the albums and never the stock playlists ({[hex(c) for c in classes]})')
     wr = written(m, m.tick_log)
-    expect({MIX, MIX_TMP, ART, ART_TMP} <= wr and all((p == CARD_DIR or p.startswith(CARD_DIR + '/')) and not p.lower().endswith(('.m3u', '.m3u8')) and '_explaylist_data' not in p for p in wr),
+    expect({MIX, MIX_TMP} <= wr and not {ART, ART_TMP} & wr and all((p == CARD_DIR or p.startswith(CARD_DIR + '/')) and not p.lower().endswith(('.m3u', '.m3u8')) and '_explaylist_data' not in p for p in wr),
            f'every file the job writes or renames is under /mnt/mmc/.m1plus (or is its directory) and is no .m3u / .m3u8 the stock Import could read ({sorted(wr)})')
     expect(CARD_DIR not in fresh(wd, start=False).dirs and CARD_DIR in wr and CARD_DIR in m.dirs and MIX_DIR in wr and MIX_DIR in m.dirs
            and m.calls.index(('mkdir', CARD_DIR)) < m.calls.index(('mkdir', MIX_DIR)),
            'the card had no mix directory: the writer made the card folder, then daily-mix in it (mkdir), and the job committed into it')
-    rows_art, _ = D.art(want_tones, aseed)
-    expect(m.fs.get(ART) == X.dump_art(words_of(rows_art), aseed), 'the art file is the model\'s art for the mix\'s tones and art seed')
+    expect(ART not in m.fs and not m.bitmaps, 'generation writes no legacy art and allocates no Home bitmap')
     flat = [c for log in m.tick_log for c in log if c[0] in ('loadLocalClassList', 'deque_clear')]
     lib_at = flat.index(('loadLocalClassList', CLS_LIB)); alb_at = flat.index(('loadLocalClassList', CLS_ALB))
     expect(flat.count(('loadLocalClassList', CLS_LIB)) == 1 and [c[0] for c in flat[lib_at + 1:alb_at]] == ['deque_clear'],
@@ -558,7 +519,7 @@ def job_tests(ctx):
     expect(m.up() and not [c for c in m.calls if c[0] == 'deletePlaylist'], 'the card is shown with the new mix')
     if PERF:
         expect(len(costs) < 120 and max(costs) < 5_000_000, f'the job: {len(costs)} ticks, the most expensive {max(costs)} instructions, {sum(costs)} in all (30 ms apart)')
-        print(f'  (daily mix, {len(songs)} songs: {len(costs)} ticks, {sum(costs)} instructions in all, at most {max(costs)} in one tick; art {O["DM_ROWS"]} rows a tick)')
+        print(f'  (daily mix, {len(songs)} songs: {len(costs)} ticks, {sum(costs)} instructions in all, at most {max(costs)} in one tick)')
     # the same day again: nothing to do
     m.call(PSYMS['dm_tick'], a0=0, count=2000000)
     expect('timer_add' not in m.names() and not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'the same day: no job')
@@ -679,7 +640,7 @@ def cap_tests(ctx):
     expect(mix_paths(m) == [mdl_b[i]['path'] for i in picks_b] and len(picks_b) == 25, f'{nb} songs: the same 25 picks as the model')
     if PERF: expect(max(costs_b) < 3_000_000 and len(costs_b) < 160, f'{nb} songs: {len(costs_b)} ticks, {sum(costs_b)} instructions in all, the most expensive tick {max(costs_b)} (3 million at most)')
     wr_b = written(m, m.tick_log)
-    expect({MIX, MIX_TMP, ART, ART_TMP} <= wr_b and all((p == CARD_DIR or p.startswith(CARD_DIR + '/')) and not p.lower().endswith(('.m3u', '.m3u8')) and '_explaylist_data' not in p for p in wr_b),
+    expect({MIX, MIX_TMP} <= wr_b and not {ART, ART_TMP} & wr_b and all((p == CARD_DIR or p.startswith(CARD_DIR + '/')) and not p.lower().endswith(('.m3u', '.m3u8')) and '_explaylist_data' not in p for p in wr_b),
            f'{nb} songs: every file the job writes or renames is under /mnt/mmc/.m1plus (or is its directory) and is no .m3u / .m3u8 ({sorted(wr_b)})')
     if PERF: print(f'  (daily mix, {nb} songs: {len(costs_b)} ticks, {sum(costs_b)} instructions in all, at most {max(costs_b)} in one tick)')
 
@@ -754,7 +715,7 @@ def card_tests(ctx):
            and not [c for calls in late.tick_log for c in calls if c[0] == 'loadLocalClassList'],
            'late mount restores the same-day tracks, never replacing them with a new mix')
     m = fresh(wd, mixfile=today_mix); run_job(m)
-    expect(m.up() and not [c for c in m.calls if c[0] == 'loadLocalClassList'] and MIX not in written(m, [m.calls]), 'the card has today\'s mix: it is shown, no job runs and the mix file is not written (only its art is drawn again, as before)')
+    expect(m.up() and not [c for c in m.calls if c[0] == 'loadLocalClassList'] and MIX not in written(m, [m.calls]), 'the card has today\'s mix: it is shown, no job runs and the mix file is not written')
     m = fresh(wd); put_tones(m, songs, picks, mdl); run_job(m)    # the same day, another card: no mix file there
     expect(not written(m, [m.tick_log[0]]) and X.parse_mix(m.fs[MIX])[0] == day and m.up() and mix_paths(m) == [mdl[i]['path'] for i in picks],
            'a card swap, same day: the new card has no mix file, so a new mix is made after DM_START_MS and written to it')
@@ -808,7 +769,7 @@ def interrupt_tests(ctx):
     for event in (EVT_BG, EVT_DESTROY):
         m = fresh(wd, mixfile=today_mix)
         m.clock = START_MS + 1000
-        m.ticks(limit=600)  # finish loading the existing art before the request
+        m.ticks(limit=600)  # let the initial Home timer finish before the request
         m.fire(EVT_BG)
         m.call(PSYMS['dailymix_regen'], count=100000)
         m.fire(EVT_FG)
@@ -826,13 +787,13 @@ def interrupt_tests(ctx):
         m.fire(EVT_FG)
         expect('timer_add' not in m.names(), 'a completed manual regeneration does not leave another request pending')
 
-    # ---- the menu and the card go away: window destroyed, timer removed, bitmap freed
+    # ---- Home has no legacy bitmap to allocate or destroy
     good, art_ok = mix_file(), art_file()
     m = fresh(wd, mixfile=good); m.fs[ART] = art_ok; m.clock = 1
     m.ticks()
     destroyed_before = m.destroyed
     m.fire(EVT_DESTROY)
-    expect(m.destroyed == destroyed_before + 1, 'the destroy event frees the bitmap')
+    expect(not m.bitmaps and m.destroyed == destroyed_before and m.fs[ART] == art_ok, 'destroy leaves no Home bitmap and does not change the legacy cache')
     m.fire(EVT_BG)
 
 

@@ -20,7 +20,7 @@ head='''#include <assert.h>
 #define POD_DARK_MS 1000u
 #define TR(s) (s)
 static struct job {int manual;} job;
-static struct {void *win; struct job *job; unsigned timer,t0,day,fail_day; int fg,on,shown,have,load,restore_tried,down;} dm;
+static struct {void *win; struct job *job; unsigned timer,t0,day,fail_day; int fg,on,shown,have,restore_tried,down;} dm;
 static int dm_regen_req, mounted, busy, toasts, starts, cancels, saved, reads, reject_timer;
 static unsigned now, delay;
 static int m1_card_mounted(void){return mounted;}
@@ -36,9 +36,8 @@ static void m1_timer_stop(unsigned *t){*t=0;}
 static unsigned timer_add(int(*f)(const void*),void*p,unsigned ms){(void)f;(void)p;delay=ms;return reject_timer?0:1;}
 static int dm_load(void){++reads;if(saved){dm.day=20600;return 1;}return 0;}
 static void dm_apply(void){dm.shown=dm.have&&dm.on;}
-static void dm_load_art(void){dm.load=0;}
 static void dm_step(void){}
-static void dm_job_start(int a){(void)a;++starts;job.manual=dm_regen_req;dm_regen_req=0;dm.job=&job;}
+static void dm_job_start(void){++starts;job.manual=dm_regen_req;dm_regen_req=0;dm.job=&job;}
 static void dm_kick(void);
 static void dm_unarm(void);
 '''
@@ -86,7 +85,7 @@ main='''int main(void){
  dm.win=&dm;dm.on=dm.fg=1; now=100; dm_kick();assert(delay==1000);assert(!starts);
  now=45000;dm_tick(0);assert(dm.timer&&delay>=5000&&!starts&&!reads);
  mounted=1;saved=1;now+=delay;dm_tick(0);assert(dm.have&&dm.restore_tried&&dm.shown&&reads==1&&!starts);
- dm_tick(0);assert(!dm.load&&!starts);dm_tick(0);assert(!starts&&reads==1);puts("PASS: late mount restores saved mix before generation; no same-day job");
+ dm_tick(0);assert(!dm.timer&&!starts&&reads==1);puts("PASS: late mount restores saved mix before generation; no same-day job");
  dm.job=&job;job.manual=0;dm_on_remix(0,0);assert(cancels==1&&busy&&dm_regen_req&&dm.timer);
  dm_tick(0);assert(job.manual&&starts==1&&!dm_regen_req);dm_on_remix(0,0);assert(cancels==1);puts("PASS: Remix replaces automatic job; repeated manual tap coalesced");
  dm.job=0;reject_timer=1;dm_on_remix(0,0);assert(!busy&&!dm_regen_req&&toasts==1);mounted=0;dm_on_remix(0,0);assert(toasts==2);puts("PASS: timer and missing-card errors are reported");

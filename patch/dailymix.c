@@ -7,15 +7,14 @@
  *
  * The Home card is the reference design with three native buttons: Playlist opens the native Add to Playlist picker, Shuffle starts it in random order,
  * and Remix requests a new mix on the Home timer. The section remains hidden and insensitive until a valid mix and the enabled setting exist.
- * The old art cache and file format stay intact for compatibility with the detailed playlist page. All mix writes remain on the mounted SD card.
+ * Home uses static artwork; the detail page draws its own art from the unchanged tracks-file tones and seed. All mix writes remain on the mounted SD card.
  *
  * The mix. Once per calendar day, the first time the Home menu is in front DM_START_MS after it opened (never inside the boot guard's window), a job
  * runs on the page timer, one slice per tick (DM_TICK_MS), and the card shows yesterday's mix until it is ready. Stock lists are read through the Songs
  * page's own call, loadLocalClassList: the Most Played, Recently Played and Favourites lists and the library, each hashed into our own tables within
  * slices (the list is checked at every tick: a changed one ends the job); the score and the 5 known / 20 discovery picks (tools/pod_mix.py is the model the test compares with);
  * the picked records are copied after a second read of the library; the top albums' cover tones come from the tone cache of the album page or one cover
- * decode a tick; the art (the blob field, the scrim that gives the text 4.7:1, the dither) in DM_ROWS rows a tick; then the files: the mix file (the day, seed, tones, names and the songs' paths
- * in play order) and the art file. A job that fails or is cut short by the menu going away frees everything and writes nothing (the files come last); a failed day is not tried again until
+ * decode a tick; then the mix file (the day, seed, tones, names and song paths in play order). A dropped job frees everything and writes nothing; a failed day is not tried again until
  * the next day or a restart. Regenerate Daily Mix (dailymix_regen) asks for a new mix with the next seed, made when the Home menu is next in front.
  */
 #include "offsets.inc"
@@ -36,14 +35,10 @@
 #define P(r, off) (*(char **)((char *)(r) + (off)))
 #define DM_TEXT 48 /* wide chars of a title line */
 #define DM_LINES 16 /* most lines a wrap may need before it is given up */
-#define DM_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8)
 #define DM_L_MIN 153 /* HLS lightness bounds of a prepared tone in 1/510: 0.30, 0.56 (colourful); 0.25, 0.66 (grey) */
 #define DM_L_MAX 286
 #define DM_G_MIN 127
 #define DM_G_MAX 337
-#define DM_A64_MIN 10
-#define DM_A64_START_MAX 52
-#define DM_A64_MAX 56
 
 /* tools/pod_dailymix.py --c-table (test/pod/dailymix.py compares it): sRGB to linear light, 16 bit */
 static const unsigned short dm_lin[256] = {
@@ -162,24 +157,10 @@ typedef struct {
 
 static void dm_apply(void);
 
-enum {
-    PH_OFT,
-    PH_REC,
-    PH_FAV,
-    PH_LIB,
-    PH_SCORE,
-    PH_PICK,
-    PH_COPY,
-    PH_ALBUM,
-    PH_FIELD,
-    PH_BRIGHT,
-    PH_RENDER,
-    PH_COMMIT,
-    PH_SAVE
-};
+enum { PH_OFT, PH_REC, PH_FAV, PH_LIB, PH_SCORE, PH_PICK, PH_COPY, PH_ALBUM, PH_COMMIT };
 
 typedef struct {
-    int phase, manual, art_only, failed;
+    int phase, manual;
     unsigned pos, n; /* progress inside the phase; the size of the list being read */
     void *dq; /* the stock list being read in slices (and its guard: size, first and last record) */
     void *first, *last;
@@ -200,21 +181,13 @@ typedef struct {
     unsigned alb[MIX_ALBUMS], nalb; /* the cover keys of the top albums */
     const char *title[MIX_ALBUMS]; /* ... and their titles (inside pk) */
     unsigned tone[4], ntone; /* r | g << 8 | b << 16 */
-    unsigned char *fld; /* the blob field, 3 bytes a pixel */
-    unsigned short *px; /* the art, RGB565 */
-    blob_t bl[4];
-    unsigned nbl;
-    int base[3];
-    unsigned a64, maxlum, limit, row;
-    unsigned char bright[3];
-    unsigned blum;
 } job_t;
 
 static struct {
     void *win, *card, *disc, *playlist, *remix, *busy, *status, *check, *sec, *sv;
-    unsigned timer, status_timer, status_at, busy_at;
+    unsigned timer, status_timer, busy_at;
     int busy_op;
-    int fg, on, shown, have, load, restore_tried;
+    int fg, on, shown, have, restore_tried;
     unsigned t0;
     /* the mix as the file holds it */
     unsigned day, seed, aseed, regen, count;
@@ -223,10 +196,8 @@ static struct {
     char name[DM_MAX_NAMES][DM_NAME];
     unsigned nname;
     char *paths; /* the songs' paths in play order, NUL separated (heap, count of them) */
-    void *bmp;
     int down, down_x, down_y;
     unsigned fail_day;
-    unsigned char corner[DM_R * DM_R];
     job_t *job;
 } dm __attribute__((section(".scratch")));
 
@@ -430,12 +401,6 @@ void dm_blobs_wh(const unsigned *tone, unsigned n, unsigned aseed, unsigned w, u
     }
 }
 
-static void dm_blobs(job_t *j) {
-    dm_blobs_wh(j->tone, j->ntone, j->aseed, DM_W, DM_H, j->base, j->bl);
-    j->nbl = j->ntone;
-}
-
-/* Row y of the field, w pixels of 3 bytes into o. */
 void dm_field_wh(unsigned char *o, unsigned y, unsigned w, const int *base, const blob_t *bls, unsigned nbl) {
     unsigned x, k;
     for (x = 0; x < w; ++x, o += 3) {
@@ -455,16 +420,6 @@ void dm_field_wh(unsigned char *o, unsigned y, unsigned w, const int *base, cons
     }
 }
 
-static void dm_field_row(job_t *j, unsigned y) { dm_field_wh(j->fld + y * DM_W * 3, y, DM_W, j->base, j->bl, j->nbl); }
-
-/* The scrim's alpha (0..256) on row y: 0 DM_RAMP rows above the text zone, a smoothstep up to a64 / 64 at its top and below. */
-static unsigned dm_scrim(unsigned y, unsigned a64) {
-    unsigned t = (y + DM_RAMP - DM_ZONE_Y) * 256 / DM_RAMP, s;
-    if (t > 256) t = 256;
-    s = t * t * (768 - 2 * t) >> 16;
-    return s * a64 / 64;
-}
-
 const unsigned char dm_bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 
 /* One channel through the scrim, the 4 x 4 dither and 5 or 6 bits; the expanded 8 bit value in *e. Returns the quantised value. */
@@ -476,48 +431,6 @@ unsigned dm_quant(int c, unsigned t, int step, unsigned bits, unsigned *e) {
     q = (unsigned)v >> (8 - bits);
     *e = q << (8 - bits) | q >> (2 * bits - 8);
     return q;
-}
-
-/* Row y of the art for the scrim strength a64: the RGB565 words into px, and the brightest luminance of the row. */
-static unsigned dm_render_row(job_t *j, unsigned y, unsigned a64) {
-    const unsigned char *f = j->fld + y * DM_W * 3;
-    unsigned short *o = j->px + y * DM_W;
-    unsigned a = dm_scrim(y, a64), x, mx = 0;
-    for (x = 0; x < DM_W; ++x, f += 3) {
-        unsigned t = dm_bayer[y & 3][x & 3], er, eg, eb, qr, qg, qb, l;
-        int r = f[0] - (int)((unsigned)f[0] * a >> 8), g = f[1] - (int)((unsigned)f[1] * a >> 8),
-            b = f[2] - (int)((unsigned)f[2] * a >> 8);
-        qr = dm_quant(r, t, 8, 5, &er);
-        qg = dm_quant(g, t, 4, 6, &eg);
-        qb = dm_quant(b, t, 8, 5, &eb);
-        o[x] = (unsigned short)(qr << 11 | qg << 5 | qb);
-        l = dm_lum(er, eg, eb);
-        if (l > mx) mx = l;
-    }
-    return mx;
-}
-
-/* The bitmap of the card from RGB565 words (expanded to 8 bit), the four corners blended into black (patch/grid.c grid_round). */
-static void dm_fill_bitmap(const unsigned short *px) {
-    unsigned *d;
-    unsigned i, k, x, y;
-    if (!dm.bmp) return;
-    d = (unsigned *)bitmap_lock_buffer_for_write(dm.bmp);
-    if (!d) return;
-    for (i = 0; i < DM_W * DM_H; ++i) {
-        unsigned v = px[i], r = v >> 11 & 31, g = v >> 5 & 63, b = v & 31;
-        d[i] = 0xff000000u | (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16;
-    }
-    for (k = 0; k < 4; ++k)
-        for (y = 0; y < DM_R; ++y)
-            for (x = 0; x < DM_R; ++x) {
-                unsigned *p = d + (k & 2 ? DM_H - 1 - y : y) * DM_W + (k & 1 ? DM_W - 1 - x : x),
-                         a = 255u - dm.corner[y * DM_R + x];
-                if (a == 255) continue;
-                *p = 0xff000000u | DM_DIV255((*p & 255) * a) | DM_DIV255((*p >> 8 & 255) * a) << 8 |
-                     DM_DIV255((*p >> 16 & 255) * a) << 16;
-            }
-    bitmap_unlock_buffer(dm.bmp);
 }
 
 /* ---------------------------------------------------------------------------
@@ -649,8 +562,6 @@ static void dm_job_free(job_t *j) {
     ht_free(&j->fav);
     ht_free(&j->art);
     free(j->c);
-    free(j->fld);
-    free(j->px);
     dm_free_picks(j);
     free(j);
 }
@@ -729,12 +640,6 @@ static int dm_path_ok(const char *p) {
     for (; p[n]; ++n)
         if (dm_bad((unsigned char)p[n])) return 0;
     return n > 0 && n < DM_PATH;
-}
-
-static int dm_eq(const unsigned char *a, const char *b, unsigned n) {
-    while (n--)
-        if (*a++ != (unsigned char)*b++) return 0;
-    return 1;
 }
 
 /* ---- phases */
@@ -1063,144 +968,11 @@ static int dm_ph_album(job_t *j) {
         for (i = 0; i < k; ++i) j->tone[j->ntone + i] = dm_palette[(j->seed % 4 + i) % 4];
         j->ntone = 3;
     }
-    j->pos = 0, j->phase = PH_FIELD;
+    j->phase = PH_COMMIT;
     return 1;
 }
 
-/* The art: the blob field DM_ROWS rows a tick, the brightest pixel of the text zone, then the render (scrim, dither, RGB565) in passes until the zone is dark
- * enough for the dimmer ink (#EBEBEB) to reach 4.7:1 (pod_dailymix.art). */
-static int dm_ph_field(job_t *j) {
-    unsigned end, y;
-    if (j->pos == 0) {
-        j->fld = calloc(DM_W * DM_H, 3);
-        j->px = calloc(DM_W * DM_H, sizeof(unsigned short));
-        if (!j->fld || !j->px) return 0;
-        dm_blobs(j);
-    }
-    end = j->pos + DM_ROWS;
-    if (end > DM_H) end = DM_H;
-    for (y = j->pos; y < end; ++y) dm_field_row(j, y);
-    j->pos = end;
-    if (end >= DM_H) j->pos = DM_ZONE_Y, j->blum = 0, j->phase = PH_BRIGHT;
-    return 1;
-}
-
-static int dm_ph_bright(job_t *j) {
-    unsigned end = j->pos + DM_ROWS, y, x, s;
-    int limit;
-    if (end > DM_H) end = DM_H;
-    for (y = j->pos; y < end; ++y) {
-        const unsigned char *f = j->fld + y * DM_W * 3;
-        for (x = 0; x < DM_W; ++x, f += 3) {
-            unsigned l = dm_lum(f[0], f[1], f[2]);
-            if (l > j->blum) j->blum = l, j->bright[0] = f[0], j->bright[1] = f[1], j->bright[2] = f[2];
-        }
-    }
-    j->pos = end;
-    if (end < DM_H) return 1;
-    limit = (int)((dm_lum(0xeb, 0xeb, 0xeb) + 3277) * 10 / 47) -
-            3277; /* the brightest background luminance under #EBEBEB at 4.7:1 */
-    j->limit = (unsigned)limit;
-    for (j->a64 = DM_A64_MIN; j->a64 < DM_A64_START_MAX; ++j->a64) {
-        s = 256 * j->a64 / 64;
-        if ((int)dm_lum(j->bright[0] - (j->bright[0] * s >> 8), j->bright[1] - (j->bright[1] * s >> 8),
-                        j->bright[2] - (j->bright[2] * s >> 8)) <= limit)
-            break;
-    }
-    j->pos = 0, j->maxlum = 0, j->phase = PH_RENDER;
-    return 1;
-}
-
-static int dm_ph_render(job_t *j) {
-    unsigned end = j->pos + DM_ROWS, y;
-    if (end > DM_H) end = DM_H;
-    for (y = j->pos; y < end; ++y) {
-        unsigned m = dm_render_row(j, y, j->a64);
-        if (y >= DM_ZONE_Y && m > j->maxlum) j->maxlum = m;
-    }
-    j->pos = end;
-    if (end < DM_H) return 1;
-    if (j->maxlum > j->limit && j->a64 < DM_A64_MAX) { /* too bright for the text: one more step of scrim, again */
-        ++j->a64, j->pos = 0, j->maxlum = 0;
-        return 1;
-    }
-    j->phase = j->art_only ? PH_SAVE : PH_COMMIT;
-    return 1;
-}
-
-/* ---------------------------------------------------------------------------
- * The files and the card
- */
-static void *dm_ensure_bitmap(void) {
-    if (!dm.bmp) {
-        void *b = bitmap_create_ex(DM_W, DM_H, DM_W * 4, BITMAP_RGBA8888);
-        unsigned *d = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
-        if (b && (!d || bitmap_get_line_length(b) != DM_W * 4)) {
-            if (d) bitmap_unlock_buffer(b);
-            bitmap_destroy(b);
-            b = (void *)0;
-        } else if (b) {
-            *(unsigned short *)((char *)b + BITMAP_FLAGS) |=
-                1; /* opaque: every pixel is, the corners are blended into black */
-            bitmap_unlock_buffer(b);
-        }
-        dm.bmp = b;
-    }
-    return dm.bmp;
-}
-
-static unsigned dm_fnv_bytes(const unsigned char *p, unsigned n) {
-    unsigned h = FNV_SEED;
-    while (n--) h = (h ^ *p++) * FNV_PRIME;
-    return h;
-}
-
-/* The art file: M1XA, width and height (u16), the art seed, the FNV-1a of the pixels (u32 each), then the RGB565 words. 0 when it was written. */
-static int dm_save_art(const job_t *j) {
-    unsigned char hdr[DM_ART_HEAD];
-    unsigned ck = dm_fnv_bytes((const unsigned char *)j->px, DM_W * DM_H * 2);
-    memcpy(hdr, "M1XA", 4);
-    hdr[4] = DM_W & 255, hdr[5] = DM_W >> 8, hdr[6] = DM_H & 255, hdr[7] = DM_H >> 8;
-    memcpy(hdr + 8, &j->aseed, 4);
-    memcpy(hdr + 12, &ck, 4);
-    return m1_card_write(MIX_DIR, MIX_ART_FILE, hdr, DM_ART_HEAD, j->px, DM_W * DM_H * 2);
-}
-
-/* The art file read back into the card's bitmap; 1 when it is whole and was made for the mix's art seed. */
-static int dm_load_art(void) {
-    unsigned size = DM_ART_HEAD + DM_W * DM_H * 2;
-    unsigned char *buf = calloc(1, size + 1);
-    unsigned w, h, seed, ck;
-    int n, ok = 0;
-    dm.load = 0;
-    if (!buf) return 0;
-    n = dm_read(MIX_ART_FILE, buf, size + 1);
-    if (n == (int)size && dm_eq(buf, "M1XA", 4)) {
-        w = buf[4] | buf[5] << 8, h = buf[6] | buf[7] << 8;
-        memcpy(&seed, buf + 8, 4);
-        memcpy(&ck, buf + 12, 4);
-        ok = w == DM_W && h == DM_H && seed == dm.aseed && ck == dm_fnv_bytes(buf + DM_ART_HEAD, DM_W * DM_H * 2);
-    }
-    if (ok && dm_ensure_bitmap()) {
-        dm_fill_bitmap((const unsigned short *)(buf + DM_ART_HEAD));
-        widget_invalidate_force(dm.card, (void *)0);
-    }
-    if (!ok) dm.load = 2; /* no art (or a bad file): made again from the mix's tones and seed */
-    free(buf);
-    return ok;
-}
-
-static int dm_ph_save(job_t *j) {
-    dm_save_art(j);
-    if (dm_ensure_bitmap()) {
-        dm_fill_bitmap(j->px);
-        widget_invalidate_force(dm.card, (void *)0);
-    }
-    return 2;
-}
-
-/* The mix is made: the art file (a failure costs the next start a re-render), the mix file (a failure fails the job), the card
- * switched to the new mix. */
+/* Commit exactly the persisted mix; the fixed Home art needs no derived file. */
 static int dm_ph_commit(job_t *j) {
     char buf[DM_FILE_MAX + 1], *o = buf;
     const char *end = buf + DM_FILE_MAX;
@@ -1229,12 +1001,9 @@ static int dm_ph_commit(job_t *j) {
                    "\n"); /* (every path was checked by dm_path_ok in the copy phase: the file holds them all) */
     *o = 0;
     if (m1_card_write(MIX_DIR, MIX_FILE, buf, (unsigned)(o - buf), (const void *)0, 0) != 0) return 0;
-    dm_save_art(
-        j); /* (after the mix file: a failed mix file leaves yesterday's art file alone; a failed art file costs the next start a re-render) */
     if (!dm_load())
         return 0; /* the file read back is the state: day, seed, tones, names and the paths (a file the reader refuses is no mix) */
     dm.have = 1;
-    if (dm_ensure_bitmap()) dm_fill_bitmap(j->px);
     dm_apply();
     return 2;
 }
@@ -1247,7 +1016,7 @@ static unsigned dm_seed_for(unsigned day, unsigned regen) {
     return s ? s : 1;
 }
 
-static void dm_job_start(int art_only) {
+static void dm_job_start(void) {
     job_t *j = dm_job_new();
     unsigned k;
     if (!j) { /* no memory: not tried again before tomorrow or a restart */
@@ -1255,34 +1024,27 @@ static void dm_job_start(int art_only) {
         dm_busy(0);
         dm.fail_day = dm_today();
         dm_regen_req = 0;
-        if (art_only) dm.load = 0;
         return;
     }
-    j->art_only = art_only;
-    if (art_only) { /* the art again from the mix's own tones and seed */
-        for (k = 0; k < dm.ntone; ++k) j->tone[k] = dm.tone[k];
-        j->ntone = dm.ntone, j->seed = dm.seed, j->aseed = dm.aseed, j->phase = PH_FIELD;
-    } else {
-        j->day = dm_today();
-        j->manual = dm_regen_req > 0;
-        dm_regen_req = 0;
-        if (!j->day) { /* the clock is not set: no day to make a mix for */
-            if (j->manual && dm.fg) pod_toast(TR("Failed"));
-            dm_busy(0);
-            free(j);
-            return;
-        }
-        j->regen = j->manual ? (dm.have && dm.day == j->day ? (dm.regen + 1) & 255u : 1) : 0;
-        if (j->manual && dm.have && dm.paths) {
-            const char *path = dm.paths;
-            for (k = 0; k < dm.count && k < MIX_SONGS; ++k) {
-                j->previous[j->nprevious++] = dm_path_hash(path);
-                path += strlen(path) + 1;
-            }
-        }
-        j->seed = dm_seed_for(j->day, j->regen);
-        j->phase = PH_OFT;
+    j->day = dm_today();
+    j->manual = dm_regen_req > 0;
+    dm_regen_req = 0;
+    if (!j->day) { /* the clock is not set: no day to make a mix for */
+        if (j->manual && dm.fg) pod_toast(TR("Failed"));
+        dm_busy(0);
+        free(j);
+        return;
     }
+    j->regen = j->manual ? (dm.have && dm.day == j->day ? (dm.regen + 1) & 255u : 1) : 0;
+    if (j->manual && dm.have && dm.paths) {
+        const char *path = dm.paths;
+        for (k = 0; k < dm.count && k < MIX_SONGS; ++k) {
+            j->previous[j->nprevious++] = dm_path_hash(path);
+            path += strlen(path) + 1;
+        }
+    }
+    j->seed = dm_seed_for(j->day, j->regen);
+    j->phase = PH_OFT;
     dm.job = j;
     dm_busy(1);
 }
@@ -1315,20 +1077,8 @@ static void dm_step(void) {
     case PH_ALBUM:
         ok = dm_ph_album(j);
         break;
-    case PH_FIELD:
-        ok = dm_ph_field(j);
-        break;
-    case PH_BRIGHT:
-        ok = dm_ph_bright(j);
-        break;
-    case PH_RENDER:
-        ok = dm_ph_render(j);
-        break;
     case PH_COMMIT:
         ok = dm_ph_commit(j);
-        break;
-    case PH_SAVE:
-        ok = dm_ph_save(j);
         break;
     default:
         break;
@@ -1635,8 +1385,7 @@ static int dm_on_remix(void *ctx, void *e) {
     }
     if (dm.job && dm.job->manual) return RET_OK; /* coalesce a repeated tap */
     dm_status_hide();
-    dm_job_cancel(); /* replace an automatic or art-only job, not the committed mix */
-    dm.load = 0;
+    dm_job_cancel(); /* replace an automatic job, not the committed mix */
     dm_regen_req = 1;
     dm_busy(1);
     dm_unarm(); /* re-arm the existing timer, still respecting the boot guard */
@@ -1707,8 +1456,8 @@ static int dm_tick(const void *timer);
 static void dm_kick(void) {
     unsigned ms, waited;
     if (dm.timer || !dm.win || !dm.fg) return;
-    if (dm.job || (dm.load && dm.on))
-        ms = DM_TICK_MS; /* (with the card off its art waits: nothing is read or made) */
+    if (dm.job)
+        ms = DM_TICK_MS;
     else if (dm_need()) {
         waited = (unsigned)time_now_ms() - dm.t0;
         ms = waited >= DM_START_MS ? DM_TICK_MS : DM_START_MS - waited; /* never inside the boot guard's window */
@@ -1720,7 +1469,7 @@ static void dm_kick(void) {
     dm.timer = timer_add(dm_tick, (void *)0, ms);
 }
 
-/* The one thing the timer does: a step of the job, else the art file (or its re-render), else a new job when one is wanted. */
+/* The one timer advances the job, restores a late-mounted same-day mix or starts generation. */
 static void dm_work(void) {
     if (dm.job) {
         dm_step();
@@ -1732,21 +1481,11 @@ static void dm_work(void) {
         dm.restore_tried = 1;
         if (dm_load()) {
             dm.have = 1;
-            dm.load = 1;
             dm_apply();
             return;
         }
     }
-    if (dm.load == 1 && dm.on) {
-        dm_load_art();
-        return;
-    }
-    if (dm.load == 2 && dm.on) {
-        dm.load = 0;
-        dm_job_start(1);
-        return;
-    }
-    if ((unsigned)time_now_ms() - dm.t0 >= DM_START_MS && dm_need()) dm_job_start(0);
+    if ((unsigned)time_now_ms() - dm.t0 >= DM_START_MS && dm_need()) dm_job_start();
 }
 
 static int dm_tick(const void *timer) {
@@ -1766,7 +1505,6 @@ static void dm_stop(void) {
     m1_timer_stop(&dm.status_timer); /* the window and its widgets are going away */
     dm.busy = (void *)0; /* (the window is going away: nothing to hide) */
     dm_job_cancel();
-    if (dm.bmp) bitmap_destroy(dm.bmp);
     free(dm.paths);
     memset(&dm, 0, sizeof dm);
 }
@@ -1785,11 +1523,7 @@ static int dm_on_background(void *ctx, void *e) {
     dm.down = 0;
     dm_unarm();
     dm_status_hide();
-    if (dm.job) {
-        int art = dm.job->art_only;
-        dm_job_cancel();
-        if (art) dm.load = 2;
-    }
+    dm_job_cancel();
     return RET_OK;
 }
 
@@ -1830,12 +1564,10 @@ void dailymix_start(void *win) {
         dm_stop(); /* a handler that was registered finds no window of ours any more */
         return;
     }
-    m1_corner_fill(dm.corner, DM_R);
     dm.t0 = (unsigned)time_now_ms();
     dm.on = dailymix_setting();
     dm.have = dm_load();
     dm.restore_tried = dm.have;
-    dm.load = dm.have ? 1 : 0;
     dm.timer = timer_add(dm_tick, (void *)0, DM_FIRST_MS);
     if (!dm.timer) {
         dm_stop();
@@ -1847,7 +1579,7 @@ void dailymix_start(void *win) {
 /* ---------------------------------------------------------------------------
  * The page (docs/modules/dailymix.md "The page"): an Apple Music playlist page, opened by a tap on the card. Its own window ui/m1plus_dailymix.bin (the stock list_view >
  * scroll_view over the whole 450 px window, one content view, a floating glass back disc); everything else is painted by the content view's own EVT_AFTER_PAINT as the
- * Albums page paints its list (patch/albums.c): the art (320 x DP_ART_H, made here at open from the mix file's tones and seed: the card's blob field, no scrim, the foot
+ * Albums page paints its list (patch/albums.c): the art (320 x DP_ART_H, made after the first frame from the mix file's tones and seed: the card's blob field, no scrim, the foot
  * fading into the page's solid tint), the centred lines, the description and the songs (the grid's 52 px covers, a star for favourites). The Shuffle disc, the white Play pill
  * and its glyph are widgets of the content view (their images are the style's); their text is painted. Page-scoped: its widgets, their events, the loader and age timers.
  * No stock hook. Everything is freed with the window. The songs are the mix file's paths found in the library (copied: the stock list is replaced by every other query).
@@ -1862,7 +1594,10 @@ static struct {
         rows; /* the mix's songs that are in the library and on the card, copied (strings strdup'ed), in the mix's order */
     unsigned n;
     unsigned day, made; /* the mix's day and made time (the Updated line) */
-    void *art; /* the art (RGBA, DP_W x DP_ART_H) */
+    void *art; /* at most one bitmap; only blitted after the last row is written */
+    unsigned art_y, art_n, art_fill;
+    int art_base[3];
+    blob_t art_blob[4];
     unsigned tint, grey, accent; /* 0x00BBGGRR */
     unsigned barc; /* the art's top row (0x00BBGGRR): the status bar's colour, darkened by m1_bar_color */
     int barok, bar; /* the window's foreground and background events are registered; the bar's colour is ours */
@@ -1935,18 +1670,18 @@ static unsigned dp_fade(int y) {
     return s * s * (768 - 2 * s) >> 16;
 }
 
-static void dp_art(void) {
-    int base[3];
-    blob_t bl[4];
+static void dp_art_begin(void) {
     unsigned char row[DP_W * 3];
-    unsigned avg[3] = {0, 0, 0}, x, y, i, *d, tint, tc[3];
-    dm_blobs_wh(dm.tone, dm.ntone, dm.aseed, DP_W, DP_ART_H, base, bl);
-    dm_field_wh(row, DP_ART_H - 1, DP_W, base, bl, dm.ntone);
+    unsigned avg[3] = {0, 0, 0}, x, i, tint;
+    dm_blobs_wh(dm.tone, dm.ntone, dm.aseed, DP_W, DP_ART_H, dp.art_base, dp.art_blob);
+    dp.art_n = dm.ntone;
+    dm_field_wh(row, DP_ART_H - 1, DP_W, dp.art_base, dp.art_blob, dp.art_n);
     for (x = 0; x < DP_W; ++x)
         for (i = 0; i < 3; ++i) avg[i] += row[x * 3 + i];
     dp.tint = dp_tint(avg[0] / DP_W | avg[1] / DP_W << 8 | avg[2] / DP_W << 16);
     dp.grey = dp_pale(dp.tint, DP_GREY_K), dp.accent = dp_pale(dp.tint, DP_ACC_K);
-    dm_field_wh(row, 0, DP_W, base, bl, dm.ntone); /* the top row: where the status bar meets the page */
+    dm_field_wh(row, 0, DP_W, dp.art_base, dp.art_blob,
+                dp.art_n); /* the top row: where the status bar meets the page */
     for (i = 0; i < 3; ++i) avg[i] = 0;
     for (x = 0; x < DP_W; ++x)
         for (i = 0; i < 3; ++i) avg[i] += row[x * 3 + i];
@@ -1956,34 +1691,48 @@ static void dp_art(void) {
         dp.tint = dp.barc = 0, dp.grey = 0xaaaaaau, dp.accent = 0xddddddu;
         tint = pal_map(0xff000000u) & 0xffffff;
     }
-    for (i = 0; i < 3; ++i) tc[i] = tint >> (8 * i) & 255;
-    dp.art = bitmap_create_ex(DP_W, DP_ART_H, DP_W * 4, BITMAP_RGBA8888);
+    dp.art_fill = tint;
+}
+
+/* The existing page work timer paints complete rows into an off-screen buffer.
+ * Paint keeps the solid tint until the last slice; no frame ever sees partial art. */
+static void dp_art_step(void) {
+    unsigned char row[DP_W * 3];
+    unsigned *d, x, y, i, tc[3], tint = dp.art_fill, end = dp.art_y + DP_ART_SLICE;
+    if (end > DP_ART_H) end = DP_ART_H;
+    if (!dp.art) dp.art = bitmap_create_ex(DP_W, DP_ART_H, DP_W * 4, BITMAP_RGBA8888);
     d = dp.art ? (unsigned *)bitmap_lock_buffer_for_write(dp.art) : (unsigned *)0;
-    if (dp.art && (!d || bitmap_get_line_length(dp.art) != DP_W * 4)) {
+    if (!d || bitmap_get_line_length(dp.art) != DP_W * 4) {
         if (d) bitmap_unlock_buffer(dp.art);
-        bitmap_destroy(dp.art);
+        if (dp.art) bitmap_destroy(dp.art);
         dp.art = (void *)0;
-    } else if (dp.art) {
-        *(unsigned short *)((char *)dp.art + BITMAP_FLAGS) |= 1; /* opaque */
-        for (y = 0; y < DP_ART_H; ++y) {
-            unsigned s = dp_fade((int)y);
-            if (s >= 256) {
-                for (x = 0; x < DP_W; ++x) d[y * DP_W + x] = 0xff000000u | tint;
-                continue;
-            }
-            dm_field_wh(row, y, DP_W, base, bl, dm.ntone);
-            for (x = 0; x < DP_W; ++x) {
-                const unsigned char *f = row + x * 3;
-                unsigned t = dm_bayer[y & 3][x & 3], er, eg, eb;
-                dm_quant(
-                    f[0] + (((int)tc[0] - f[0]) * (int)s >> 8) + ((4 * (int)s + 128) >> 8), t, 8, 5,
-                    &er); /* + up to half a step as the fade completes: the 565 floor would leave the faded rows darker than the tint */
-                dm_quant(f[1] + (((int)tc[1] - f[1]) * (int)s >> 8) + ((2 * (int)s + 128) >> 8), t, 4, 6, &eg);
-                dm_quant(f[2] + (((int)tc[2] - f[2]) * (int)s >> 8) + ((4 * (int)s + 128) >> 8), t, 8, 5, &eb);
-                d[y * DP_W + x] = 0xff000000u | er | eg << 8 | eb << 16;
-            }
+        dp.art_y = DP_ART_H;
+        return;
+    }
+    for (i = 0; i < 3; ++i) tc[i] = tint >> (8 * i) & 255;
+    for (y = dp.art_y; y < end; ++y) {
+        unsigned s = dp_fade((int)y);
+        if (s >= 256) {
+            for (x = 0; x < DP_W; ++x) d[y * DP_W + x] = 0xff000000u | tint;
+            continue;
         }
-        bitmap_unlock_buffer(dp.art);
+        dm_field_wh(row, y, DP_W, dp.art_base, dp.art_blob, dp.art_n);
+        for (x = 0; x < DP_W; ++x) {
+            const unsigned char *f = row + x * 3;
+            unsigned t = dm_bayer[y & 3][x & 3], er, eg, eb;
+            dm_quant(
+                f[0] + (((int)tc[0] - f[0]) * (int)s >> 8) + ((4 * (int)s + 128) >> 8), t, 8, 5,
+                &er); /* + up to half a step as the fade completes: the 565 floor would leave the faded rows darker than the tint */
+            dm_quant(f[1] + (((int)tc[1] - f[1]) * (int)s >> 8) + ((2 * (int)s + 128) >> 8), t, 4, 6, &eg);
+            dm_quant(f[2] + (((int)tc[2] - f[2]) * (int)s >> 8) + ((4 * (int)s + 128) >> 8), t, 8, 5, &eb);
+            d[y * DP_W + x] = 0xff000000u | er | eg << 8 | eb << 16;
+        }
+    }
+    bitmap_unlock_buffer(dp.art);
+    dp.art_y = end;
+    if (end == DP_ART_H) {
+        *(unsigned short *)((char *)dp.art + BITMAP_FLAGS) |= 1; /* opaque */
+        grid_sv_redraw(dp.sv);
     }
 }
 
@@ -2161,7 +1910,7 @@ static void dp_line(void *canvas, const unsigned *s, int len, int x, int y, int 
 
 static void dp_paint_header(void *canvas, int s) {
     int i;
-    dp_blit(canvas, dp.art, DP_W, DP_ART_H, 0, -s);
+    if (dp.art_y == DP_ART_H) dp_blit(canvas, dp.art, DP_W, DP_ART_H, 0, -s);
     if (!dp.laid) dp_layout(canvas);
     widget_prepare_text_style(dp.st_title, canvas);
     dp_line(canvas, dp.tl, dp.tlen, DP_TEXT_X, DP_TITLE_Y - s, DP_TEXT_W, DP_TITLE_PX);
@@ -2229,8 +1978,10 @@ static int dp_next_load(void) {
 
 static int dp_on_load(const void *unused);
 
+static int dp_art_pending(void) { return dp.art_y < DP_ART_H && dp_off() < DP_ART_H; }
+
 static void dp_kick(void) {
-    if (!dp.more_timer && dp.view && (dp.noscroll || dp_next_load() >= 0))
+    if (!dp.more_timer && dp.view && !dp.away && (dp.noscroll || dp_next_load() >= 0 || dp_art_pending()))
         dp.more_timer = timer_add(dp_on_load, (void *)0, DP_MORE_MS);
 }
 
@@ -2238,7 +1989,7 @@ static int dp_on_load(const void *unused) {
     int a;
     (void)unused;
     dp.more_timer = 0;
-    if (!dp.view) return RET_OK;
+    if (!dp.view || dp.away) return RET_OK;
     grid_dir(dp_off(), &dp.seen, &dp.dir);
     if (grid_moving(dp.sv)) { /* nothing is decoded while it moves: look again next tick */
         dp_kick();
@@ -2249,6 +2000,8 @@ static int dp_on_load(const void *unused) {
         int top = DP_ROWS_Y + a * LIST_ROW_H - dp_off();
         grid_art(&dp.g, dp_tile(a));
         if (top < DP_VIEW_H && top + LIST_ROW_H > 0) grid_sv_redraw(dp.sv);
+    } else if (dp_art_pending()) {
+        dp_art_step();
     }
     dp_kick();
     return RET_OK;
@@ -2391,12 +2144,14 @@ static int dp_on_foreground(void *ctx, void *e) {
     grid_sv_redraw(dp.sv);
     dp_bar_apply();
     dp_age_arm();
+    dp_kick();
     return RET_OK;
 }
 
 static int dp_on_background(void *ctx, void *e) {
     dp.away = 1;
     m1_timer_stop(&dp.age_timer);
+    m1_timer_stop(&dp.more_timer);
     dp_bar_black();
     return dp_on_abort(ctx, e); /* and a press in progress ends */
 }
@@ -2572,7 +2327,7 @@ static int dp_open(void) {
     grid_shape(&dp.g, LIST_ART, LIST_R,
                1); /* the corners are cut in the alpha: the pressed row's fill shows behind them */
     grid_placeholder(&dp.g);
-    dp_art();
+    dp_art_begin();
     dp_color(dp.win, "normal:bg_color", dp.tint);
     dp_color(dp.lv, "normal:bg_color", dp.tint);
     dp_color(dp.sv, "normal:bg_color", dp.tint);

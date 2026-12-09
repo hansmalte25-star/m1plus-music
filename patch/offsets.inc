@@ -1219,7 +1219,7 @@
  * takes its own touches) and two hidden labels that carry the text styles (pod_dm_title 36 px white, pod_dm_sub 16 px #EBEBEB). Text lines: the title in two
  * boxes DM_TITLE_PITCH high at DM_TITLE_Y1 / Y2 (x DM_PAD, DM_TITLE_W wide), the artists in DM_SUB_LINES lines DM_SUB_PITCH apart from DM_SUB_Y, DM_SUB_W wide.
  * The art generator: the scrim ramps in over DM_RAMP rows above DM_ZONE_Y (the first title row). Timing: DM_FIRST_MS after the menu opens the card's files are
- * read; a new mix is made only DM_START_MS after it opened, in slices on the page timer (DM_TICK_MS): DM_SLICE songs a tick, DM_ROWS art rows a tick, DM_ADD
+ * read; a new mix is made only DM_START_MS after it opened, in slices on the page timer (DM_TICK_MS): DM_SLICE songs a tick, DM_ADD
  * playlist songs a tick. DM_LIB_MAX / DM_OFT_MAX / DM_FAV_MAX bound the library, the Most Played and the Favourites lists read; DM_REC_MAX the recent list (the
  * stock keeps 100). Files: the mix (DM_FILE_MAX bytes at most, names DM_NAME bytes) and the art (a 16 byte header and DM_W x DM_H RGB565 words). */
 #define CLASS_RECENT 0xf007   /* loadLocalClassList: getAllRecentRecord (newest first, the last 100), getAllOftenRecord (Most Played), getAllFav, getAllPlayList (into *pdeq_playlist) */
@@ -1274,7 +1274,6 @@
 #define DM_TICK_MS 30
 #define DM_START_MS 8000
 #define DM_SLICE 1536
-#define DM_ROWS 20
 #define DM_LIB_MAX 12288
 #define DM_OFT_MAX 8192
 #define DM_FAV_MAX 4096
@@ -1336,6 +1335,7 @@
 #define DP_ROWS_MAX 64          /* songs the page keeps (the mix has MIX_SONGS; a playlist of ours cannot have more, but a rename-proof id could meet a longer one) */
 #define DP_PRESS 0x33ffffffu    /* a pressed row: 20 % white over the tint */
 #define DP_HAIR 0x22ffffffu     /* the hairline under a row: 13 % white */
+#define DP_ART_SLICE 20         /* detail art rows per loader tick; no partial bitmap is drawn */
 #define DP_MORE_MS 16           /* the cover loader's tick (the Albums list's) */
 /* The mix (tools/pod_mix.py is the model, test/pod/dailymix.py compares it with the compiled code): MIX_SONGS songs from a library of at least MIX_MIN_LIB
  * playable songs (else no mix), at most MIX_PER_ARTIST of one artist and MIX_PER_ALBUM of one album; when that leaves the mix short, MIX_PER_ARTIST2 and

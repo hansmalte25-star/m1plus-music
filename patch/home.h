@@ -136,7 +136,6 @@
 #define MIX_FILE \
     MIX_DIR \
     "/tracks" /* the card's Daily Mix: day, seed, tones, names, the songs' card paths (patch/dailymix.c; tools/pod_mix.py is the model) */
-#define MIX_ART_FILE MIX_DIR "/art" /* its card art, 296 x 220 RGB565 with a checksummed header */
 #define DATA_DIR "/mnt/data"
 #define SET_DIR \
     "/mnt/data/m1plus" /* the feature settings above; the guard files (KILL_DATA to START_FILE ".tmp") stay in DATA_DIR */
