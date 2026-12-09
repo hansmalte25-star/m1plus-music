@@ -30,8 +30,15 @@ def src(m, p):
 
 def state(m):
     """The module's state (struct na: loaded, on, armed, then the four slots)."""
-    b = PSYMS['na.0']   # (the linker keeps a struct's members apart: na.0 is the first byte, the rest follow in the layout)
-    return dict(on=m.u.mem_read(b + 1, 1)[0], armed=m.u.mem_read(b + 2, 1)[0], pending=src(m, u32(m, b + 4)), page=src(m, u32(m, b + 8)), active=src(m, u32(m, b + 12)), prev=src(m, u32(m, b + 16)))
+    # LLVM can split this static struct and align each member independently.
+    # Read the linked member addresses, or C ABI offsets for an unsplit struct.
+    if 'na' in PSYMS:
+        fields = [PSYMS['na'] + offset for offset in (1, 2, 4, 8, 12, 16)]
+    else:
+        fields = [PSYMS[f'na.{i}'] for i in range(1, 7)]
+    on, armed, *slots = fields
+    return dict(on=m.u.mem_read(on, 1)[0], armed=m.u.mem_read(armed, 1)[0],
+                **{name: src(m, u32(m, address)) for name, address in zip(('pending', 'page', 'active', 'prev'), slots)})
 
 
 def snap(m):
