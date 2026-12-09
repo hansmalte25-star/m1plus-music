@@ -68,7 +68,7 @@ lit-page timer reads `get_playtimeandlength(&elapsed, &total)` (seconds, success
 the same queue-aware interface as Now Playing. Invalid lengths or negative positions clear the
 bar; the width is clamped at the track end and the signed multiplication is bounded. An unchanged
 pixel width does not invalidate the card. Radio entry clears the cached width without reading
-playback time; Frosted never draws or polls the Matte bar. No new timer or paint-time query.
+playback time; Frosted never draws or polls the Matte bar. No new timer or paint-time query. A new track or return from radio clears progress immediately and skips the time query on that work invocation; the next eligible update samples time again. This avoids displaying the preceding track's time during the transition.
 
 ## Backdrop blur
 

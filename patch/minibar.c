@@ -278,14 +278,18 @@ static int mb_progress_width(int elapsed, int total) {
     return elapsed * MB_TEXT_W / total;
 }
 
-static void mb_progress_update(void) {
-    int elapsed = 0, total = 0, width = 0;
-    if (mb.surface == 2 && !mb.radio && get_playtimeandlength(&elapsed, &total) == 1)
-        width = mb_progress_width(elapsed, total);
+static void mb_progress_set(int width) {
     if (width != mb.progress_px) {
         mb.progress_px = width;
         widget_invalidate_force(mb.card, (void *)0);
     }
+}
+
+static void mb_progress_update(void) {
+    int elapsed = 0, total = 0, width = 0;
+    if (mb.surface == 2 && !mb.radio && get_playtimeandlength(&elapsed, &total) == 1)
+        width = mb_progress_width(elapsed, total);
+    mb_progress_set(width);
 }
 
 /* The card's own EVT_AFTER_PAINT, in the card's coordinates: resident cover and cached progress. */
@@ -590,7 +594,7 @@ static void mb_work_radio(void) {
     key |= !key;
     if (!mb.radio) { /* from local to radio: nothing of the track stays */
         mb.radio = 1;
-        mb_progress_update(); /* clear the local track's cached width without reading radio time */
+        mb_progress_set(0); /* never read local playback time while radio owns the bar */
         mb.key = mb.rkey = 0;
         mb.art.settle = 0;
         mb_next_look(0); /* a live station has no next: the button stays, greyed and inert */
@@ -624,6 +628,7 @@ static void mb_work_radio(void) {
 static void mb_work(void) {
     void *t;
     unsigned key;
+    int changed;
     if (mb_radio_active()) {
         mb_work_radio();
         return;
@@ -647,7 +652,9 @@ static void mb_work(void) {
         return;
     }
     key = mb_track_key(t);
-    if (!mb.shown || key != mb.key) {
+    changed = !mb.shown || key != mb.key;
+    if (changed) {
+        mb_progress_set(0); /* the time API may still report the previous track on this invocation */
         mb.key = key;
         mb_labels(t);
         mb_cover(t, 1);
@@ -659,7 +666,7 @@ static void mb_work(void) {
         mb_show();
     }
     mb_glyph();
-    mb_progress_update();
+    if (!changed) mb_progress_update();
     if (mb.bl.fix) { /* a frame under the pill was partial: the whole pill again, so the blur is not seamed */
         mb.bl.fix = 0;
         widget_invalidate_force(mb.card, (void *)0);
