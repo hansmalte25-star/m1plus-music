@@ -199,6 +199,21 @@ def toggle_image(on, ss=8):
     knob = Image.new('RGBA', (w, h), knob_rgb + (0,)); knob.putalpha(mask((kx, oy + (ph - k) / 2, kx + k, oy + (ph + k) / 2), k / 2))
     out.alpha_composite(knob); return out
 
+def control_png(name, image):
+    """Keep the upstream PNG byte encoding for controls rendered identically on different hosts."""
+    import io
+    from pathlib import Path
+    from PIL import Image
+    controls = Path(__file__).resolve().parents[1] / 'assets' / 'theme-controls'
+    canonical = controls / name
+    if not canonical.exists():
+        return png_bytes(image)
+    data = canonical.read_bytes()
+    with Image.open(io.BytesIO(data)) as saved:
+        if (saved.mode, saved.size) != (image.mode, image.size) or saved.tobytes() != image.tobytes():
+            raise ValueError(f'{name}: rendered pixels differ from the committed control')
+    return data
+
 def apply_toggles(root):
     from PIL import Image
     import io
@@ -207,7 +222,7 @@ def apply_toggles(root):
         p = os.path.join(root, 'rootfs/release', rel); data = open(p, 'rb').read()
         assert sha256(data) == pin, f'{rel}: not the audited stock image'
         old = Image.open(io.BytesIO(data)); assert old.size == (TOGGLE_W, TOGGLE_H) and old.mode == 'RGBA', f'{rel}: {old.size} {old.mode}'
-        out = png_bytes(toggle_image(on))
+        out = control_png(os.path.basename(rel), toggle_image(on))
         assert Image.open(io.BytesIO(out)).size == old.size
         write_keep_mode(p, out); changed.append((rel, len(data), len(out)))
     return changed
@@ -476,7 +491,7 @@ def apply_accents(root):
         p = os.path.join(root, IMG, name); data = open(p, 'rb').read()
         assert sha256(data) == pin, f'{name}: not the audited stock image'
         im = Image.open(io.BytesIO(data)); assert im.mode == 'RGBA', f'{name}: {im.mode}'
-        out = png_bytes(accent_to(im.copy(), target, knob))
+        out = control_png(name, accent_to(im.copy(), target, knob))
         o = Image.open(io.BytesIO(out)); assert o.size == im.size and o.mode == 'RGBA'
         assert o.getchannel('A').tobytes() == im.getchannel('A').tobytes(), f'{name}: alpha changed'
         write_keep_mode(p, out); changed.append((name, len(data), len(out)))
