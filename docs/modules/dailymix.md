@@ -110,7 +110,7 @@ and never at boot:
 | phase | one tick does |
 |---|---|
 | `OFT`, `REC`, `FAV` | load the list (the stock query), then `DM_SLICE` 1,536 records a tick hashed into our tables |
-| `LIB` | library hashes, plays, recent position, favourite, the artist's play total, `DM_SLICE` songs a tick |
+| `LIB` | hashes, plays, recent position, favourite, familiar count and artist totals; 768 songs a tick |
 | `SCORE` | `2 x DM_SLICE` songs a tick |
 | `PICK` | one pick a tick, then the shuffle |
 | `COPY` | the picks copied with their strings from the library list, which is still the show list (read again only when another query came between, [libload](libload.md)); files not on the card dropped; names and top albums |
@@ -168,7 +168,7 @@ and never at boot:
 
 - Playlist copies the available mix records into the native Add to Playlist picker (`picker_open_list`), preserving mix order. A tap on the rest of the card opens the Daily Mix page. Dragging or an aborted press does not open it.
 - Shuffle starts the mix in the existing stock Shuffle mode at a random song.
-- Remix requests generation on the existing Home timer without opening another page or starting playback. It cancels an automatic or art-only job, shows the busy mark immediately and coalesces repeated taps during a manual job. The previous mix stays available until the replacement commits; an interrupted manual job resumes when Home returns. Completion or failure shows a toast. The existing boot guard, storage and setting checks remain.
+- Remix requests generation on the existing Home timer without opening another page or starting playback. It cancels an automatic or art-only job, shows the busy mark immediately and coalesces repeated taps during a manual job. The previous mix stays available until the replacement commits; an interrupted manual job resumes when Home returns. Success shows the inline confirmation; genuine failures retain an error message. The boot guard, storage and setting checks remain.
 
 ## Settings > Home Screen
 

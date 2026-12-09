@@ -191,7 +191,7 @@ typedef struct {
     unsigned rec[DM_REC_MAX], nrec;
     unsigned previous[MIX_SONGS], nprevious;
     cand_t *c;
-    unsigned nc, nlib;
+    unsigned nc, nlib, known;
     unsigned short pick[MIX_SONGS];
     unsigned npick, lvl, known_target; /* the picks; the step of the limits (dm_cap_*) */
     pick_t *pk; /* the picked records, copied (strings strdup'ed) */
@@ -711,13 +711,15 @@ static int dm_open_list(job_t *j, unsigned cls, unsigned max) {
 }
 
 /* Records [pos, pos + DM_SLICE) of the open list within `lim` records: the first and one past the last. */
-static unsigned dm_slice(job_t *j, unsigned lim, unsigned *to) {
-    unsigned from = j->pos, end = from + DM_SLICE;
+static unsigned dm_slice_n(job_t *j, unsigned lim, unsigned *to, unsigned count) {
+    unsigned from = j->pos, end = from + count;
     if (end > lim) end = lim;
     *to = end;
     j->pos = end;
     return from;
 }
+
+static unsigned dm_slice(job_t *j, unsigned lim, unsigned *to) { return dm_slice_n(j, lim, to, DM_SLICE); }
 
 static unsigned dm_path_hash(const char *p) { return cc_fnv(FNV_SEED, p); }
 
@@ -806,7 +808,7 @@ static int dm_ph_lib(job_t *j) {
     }
     if (!dm_guard(j)) return 0;
     lim = j->n < DM_LIB_MAX ? j->n : DM_LIB_MAX;
-    from = dm_slice(j, lim, &to);
+    from = dm_slice_n(j, lim, &to, DM_SLICE / 2);
     for (k = from; k < to; ++k) {
         void *r = deque_at(j->dq, k);
         const char *path = cc_str(r, REC_PATH);
@@ -827,6 +829,7 @@ static int dm_ph_lib(job_t *j) {
                 break;
             }
         c->fav = ht_slot(&j->fav, c->path, 0) != (unsigned short *)0;
+        if (c->plays || c->rec || c->fav) ++j->known;
         for (i = 0; i < j->nprevious; ++i)
             if (j->previous[i] == c->path) {
                 c->previous = 1;
@@ -835,9 +838,7 @@ static int dm_ph_lib(job_t *j) {
         ht_add(&j->art, c->artist, c->plays);
     }
     if (j->pos >= lim) {
-        unsigned known = 0, target;
-        for (i = 0; i < j->nc; ++i)
-            if (j->c[i].plays || j->c[i].rec || j->c[i].fav) ++known;
+        unsigned known = j->known, target;
         target = known < MIX_KNOWN ? known : MIX_KNOWN;
         if (j->nc - known < MIX_SONGS - target) target = MIX_SONGS - (j->nc - known);
         j->known_target = target;
