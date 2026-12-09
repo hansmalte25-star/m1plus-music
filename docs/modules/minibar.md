@@ -47,13 +47,15 @@ The window is 450 px tall. Geometry is card-local unless noted.
 
 ## Surface selection
 
-The saved Theme choice is cached in `patch/palette.c`. In Black background mode the Home
+The saved Theme choice is cached in `patch/palette.c`. In effective Black background mode the Home
 bar and mini lock-screen card use the Matte assets by default; Frosted restores their original
 images. A successful Theme write refreshes the resident bars without restarting playback.
 Foreground events also reconcile the current surface. Matte frees the blur plane, while
 Frosted allocates it when needed and binds its handlers at most once per window. If binding or
 allocation fails, Frosted stays sharp. Both modes use the same controls, timer and cover.
-Tinted, Light, Auto and recovery modes retain the legacy surface family.
+Tinted with Neutral and Light Auto at night use the same effective Black palette and can use Matte.
+Effective Tinted, effective Light and recovery modes retain the legacy surface family. Accent
+and Auto clock changes reconcile the resident surfaces after the existing palette cache refresh.
 
 The Home Matte card draws its cached 2 px progress bar after painting the cover. The existing
 lit-page timer reads `get_playtimeandlength(&elapsed, &total)` (seconds, success exactly 1),

@@ -47,7 +47,7 @@ def main():
     p, h, m, l, c, v = map(source, ('palette.c', 'home.c', 'minibar.c', 'lockscreen.c', 'common.c', 'viewsort.c'))
     offsets = source('offsets.inc')
     constants = '\n'.join(re.search(r'^#define ' + name + r'\s+.*$', offsets, re.M).group()
-                          for name in ('MB_HW', 'MB_HH', 'MB_R', 'EVT_BEFORE_PAINT', 'EVT_SCROLL', 'EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT', 'VS_GLASS_FMT')) + '\n'
+                          for name in ('MB_HW', 'MB_HH', 'MB_R', 'EVT_BEFORE_PAINT', 'EVT_SCROLL', 'EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT', 'VS_GLASS_FMT', 'ACC_COUNT', 'RET_OK', 'RET_REPEAT')) + '\n'
     blur_type = re.search(r'typedef struct \{\n    unsigned \*pl;.*?\} mb_blur_t;', source('minibar.h'), re.S).group() + '\n'
     with tempfile.TemporaryDirectory() as tmp:
         src = '''#include <assert.h>
@@ -61,6 +61,7 @@ def main():
 #define SET_DIR DATA_DIR "/m1plus"
 #define SURFACE_FILE SET_DIR "/appearance-surface"
 #define BG_FILE SET_DIR "/appearance-background"
+#define ACCENT_FILE SET_DIR "/appearance-accent"
 #define KILL_SD DATA_DIR "/kill-sd"
 #define KILL_DATA DATA_DIR "/kill-data"
 #define BAD_NOTE DATA_DIR "/bad"
@@ -81,11 +82,12 @@ static void count_free(void *p) { if (p) frees++; free(p); }
 #define calloc count_calloc
 #define free count_free
 '''+h[h.index('static int hm_exists'):h.index('/* Opt-in log')]+function(h,'int home_set_digit(')+function(h,'int home_off(')+'''
-struct {int read,mode;} pal={1,0};
+enum {PAL_BLACK, PAL_LIGHT, PAL_TINTED};
+static struct {int read,mode,day,on,tint_on,acc,acc_on;} pal={.read=1};
+static int day, applications;
 static void pal_load(void) {pal.read=1;}
-static int pal_bg_mode(void) {return pal.mode;}
-static int pal_refresh(void) {return 0;}
-static void pal_apply(void) {}
+static int pal_day(void) {return day;}
+static void pal_apply(void) {applications++;}
 static void pal_arm(void) {}
 void minibar_surface_refresh(void);
 void lockscreen_surface_refresh(void);
@@ -93,7 +95,8 @@ int pal_surface_saved(void);
 int pal_matte(void);
 void pal_surface_style(void *, const char *, const char *);
 static void pal_surface_windows(void);
-'''+function(p,'int pal_bg_set(')+p[p.index('static struct {\n    int loaded, saved;'):]+'''
+'''+''.join(function(p, sig) for sig in ('int pal_light(', 'int pal_background(', 'static int pal_refresh(',
+            'static int pal_tick(', 'int pal_bg_set(', 'int pal_accent_set('))+p[p.index('static struct {\n    int loaded, saved;'):]+'''
 '''
         # Insert widget stubs before the extracted style function.
         stubs = '''struct card {char images[6][24];};
@@ -140,8 +143,10 @@ int main(void) {
     for(int i=0;i<1000;i++)assert(pal_surface_saved()==0);
     assert(reads==1);
     assert(pal_matte());
-    for(int mode=0;mode<4;mode++) {pal.mode=mode;assert(pal_matte()==(mode==0));}
-    pal.mode=0;
+    for(int mode=0;mode<4;mode++) {
+        pal.mode=mode; pal_refresh(); assert(pal_matte()==(mode!=2));
+    }
+    pal.mode=0; pal_refresh();
     file(KILL_SD,"");assert(!pal_matte());unlink(KILL_SD);
     file(KILL_DATA,"");assert(!pal_matte());unlink(KILL_DATA);
     file(BAD_NOTE,"");assert(!pal_matte());unlink(BAD_NOTE);
@@ -157,7 +162,7 @@ int main(void) {
     assert(mb.bl.on&&lk.bl.on&&allocs==2&&bindings==21);
     vs_surface(&v);style_is(&menu,"vs_glass5","vs_glass5");
     int first_bindings=bindings,first_reads=reads;
-    for(int i=0;i<30;i++) {
+    for(int i=0;i<100;i++) {
         assert(pal_surface_set(0)==0);assert(!mb.bl.pl&&!lk.bl.pl&&!mb.bl.on&&!lk.bl.on);
         assert(pal_surface_set(1)==1);assert(mb.bl.pl&&lk.bl.pl&&mb.bl.on&&lk.bl.on);
     }
@@ -168,7 +173,16 @@ int main(void) {
     assert(rmdir(SURFACE_FILE ".tmp")==0);
     assert(pal_surface_set(-1)==-1&&pal_surface_set(2)==-1);
     assert(pal_surface_set(0)==0&&allocs==frees);
-    assert(pal_bg_set(1)==1&&mb.bl.on&&lk.bl.on); /* Tinted + Neutral: safe Frosted fallback */
+    assert(pal_bg_set(1)==1&&!mb.bl.on&&!lk.bl.on); /* Tinted + Neutral is effective Black. */
+    assert(pal_accent_set(1)==1&&mb.bl.on&&lk.bl.on);
+    assert(pal_accent_set(0)==0&&!mb.bl.on&&!lk.bl.on);
+    assert(pal_bg_set(3)==3&&!mb.bl.on&&!lk.bl.on); /* Auto at night. */
+    day=1; int applied=applications; pal_tick(NULL);
+    assert(applications==applied+1&&mb.bl.on&&lk.bl.on);
+    pal_tick(NULL); assert(applications==applied+1);
+    day=0; pal_tick(NULL);
+    assert(applications==applied+2&&!mb.bl.on&&!lk.bl.on);
+    assert(pal_bg_set(2)==2&&mb.bl.on&&lk.bl.on);
     assert(pal_bg_set(0)==0&&!mb.bl.on&&!lk.bl.on);
     file(MB_BLUR_OFF,"");assert(pal_surface_set(1)==1&&!mb.bl.on&&!lk.bl.on);unlink(MB_BLUR_OFF);
     assert(pal_surface_set(0)==0);
@@ -185,8 +199,8 @@ int main(void) {
     /* Detached windows must not be touched. */
     mb_blur_free(&mb.bl);mb_blur_free(&lk.bl);mb.win=lk.win=NULL;
     paints=invalidations;assert(pal_surface_set(0)==0&&invalidations==paints&&allocs==frees);
-    puts("PASS: cached selection (1000 reads, one file open), real atomic saves, invalid values, guard and background fallbacks");
-    puts("PASS: 30 Matte/Frosted cycles, six widget states, both resident bars, reopened sort menu, no duplicate registrations or live blur allocations after cleanup");
+    puts("PASS: cached selection (1000 reads, one file open), real atomic saves, invalid values, guard, effective Black, accent and Auto transitions, background fallbacks");
+    puts("PASS: 100 Matte/Frosted cycles, six widget states, both resident bars, reopened sort menu, no duplicate registrations or live blur allocations after cleanup");
     puts("PASS: failed save, missing/invalid setting reload, blur kill switch, allocation/registration failure, detached-window no-op");
     printf("Host counters: %d blur allocations, %d frees, %d registration attempts, %d invalidations\\n",allocs,frees,bindings,invalidations);
     return 0;

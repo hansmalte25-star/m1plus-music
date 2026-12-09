@@ -237,7 +237,10 @@ static void pal_apply(void) {
 
 static int pal_tick(const void *timer) {
     (void)timer;
-    if (pal_refresh()) pal_apply();
+    if (pal_refresh()) {
+        pal_apply();
+        pal_surface_windows();
+    }
     return pal.mode || pal.acc ? RET_REPEAT : RET_OK; /* RET_OK ends it: both settings went back to Off / Neutral */
 }
 
@@ -275,8 +278,11 @@ int pal_bg_set(int mode) {
     if (home_set_digit(BG_FILE, mode, 3) < 0) return -1;
     changed = pal.mode != mode;
     pal.mode = mode;
-    if (pal_refresh()) pal_apply();
-    if (changed) pal_surface_windows(); /* Tinted + Neutral can still change the surface family. */
+    if (pal_refresh()) {
+        pal_apply();
+        changed = 1;
+    }
+    if (changed) pal_surface_windows();
     pal_arm(); /* (an Off with no accent removes the timer at once: a new arm must not wait for the tick to end it) */
     return mode;
 }
@@ -292,7 +298,10 @@ int pal_accent_set(int index) {
     if (!pal.read) pal_load();
     if (home_set_digit(ACCENT_FILE, index, ACC_COUNT - 1) < 0) return -1;
     pal.acc = index;
-    if (pal_refresh()) pal_apply();
+    if (pal_refresh()) {
+        pal_apply();
+        pal_surface_windows();
+    }
     pal_arm();
     return index;
 }
@@ -688,9 +697,9 @@ int m1plus_image_add(void *manager, const char *name, void *bitmap) {
     return stock_image_add_trampoline(manager, name, bitmap);
 }
 
-/* Independent of the existing background and accent settings. Keep the
- * legacy surfaces for Light/Tinted and recovery modes until those variants
- * have their own contrast-verified Matte assets. */
+/* Independent of the saved background and accent settings. Effective Black includes
+ * Tinted + Neutral and Auto at night. Keep legacy surfaces for effective Light/Tinted
+ * and recovery until those variants have contrast-verified Matte assets. */
 #define SURFACE_FILE "/mnt/data/m1plus/appearance-surface"
 static struct {
     int loaded, saved;
@@ -728,7 +737,7 @@ void pal_surface_reload(void) {
 }
 
 int pal_matte(void) {
-    return !home_off() && access(BAD_NOTE, F_OK) != 0 && pal_bg_mode() == 0 && !pal_surface_saved();
+    return !home_off() && access(BAD_NOTE, F_OK) != 0 && pal_background() == PAL_BLACK && !pal_surface_saved();
 }
 
 void pal_surface_style(void *card, const char *normal, const char *pressed) {
