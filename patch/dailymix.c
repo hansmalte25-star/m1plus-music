@@ -156,6 +156,7 @@ typedef struct {
 } pick_t;
 
 static void dm_apply(void);
+static void dp_cache_drop(void);
 
 enum { PH_OFT, PH_REC, PH_FAV, PH_LIB, PH_SCORE, PH_PICK, PH_COPY, PH_ALBUM, PH_COMMIT };
 
@@ -320,6 +321,7 @@ static int dm_load(void) {
     paths = calloc(1, (unsigned)(stop - ps));
     if (!paths) return 0;
     for (len = 0; ps + len < stop; ++len) paths[len] = ps[len] == '\n' ? 0 : ps[len];
+    dp_cache_drop();
     free(dm.paths);
     dm.paths = paths;
     dm.day = (unsigned)day, dm.made = made, dm.seed = seed, dm.aseed = aseed, dm.regen = (unsigned)regen,
@@ -1514,6 +1516,7 @@ static void dm_stop(void) {
     m1_timer_stop(&dm.status_timer); /* the window and its widgets are going away */
     dm.busy = (void *)0; /* (the window is going away: nothing to hide) */
     dm_job_cancel();
+    dp_cache_drop();
     free(dm.paths);
     memset(&dm, 0, sizeof dm);
 }
@@ -1595,6 +1598,46 @@ void dailymix_start(void *win) {
  */
 #define DP_AHEAD 2 /* rows loaded beyond the view in the scroll direction */
 #define DP_DESC_WIDE 160 /* wide chars of the description */
+#define DP_CACHE_SIG 12 /* database, WAL, journal and removable filesystem identity */
+
+static struct {
+    pick_t *rows;
+    unsigned n, epoch, sig[DP_CACHE_SIG];
+} dpc __attribute__((section(".scratch")));
+
+static void dp_cache_drop(void) {
+    unsigned i;
+    for (i = 0; i < dpc.n; ++i) dm_rec_free(&dpc.rows[i]);
+    free(dpc.rows);
+    dpc.rows = (pick_t *)0;
+    dpc.n = 0;
+    ++dpc.epoch;
+}
+
+/* Same MIPS stat fields as pl_dbsig; a missing main database or SD card
+ * disables reuse. WAL/journal creation or removal changes the signature. */
+static int dp_cache_sig(unsigned *sig) {
+    static const char *const path[] = {"/mnt/data/database.db-wal", "/mnt/data/database.db-journal"};
+    unsigned s[40], i;
+    if (!m1_card_mounted() || statfs("/mnt/mmc", s)) return 0;
+    sig[9] = s[0], sig[10] = s[8], sig[11] = s[9];
+    for (i = 0; i < 3; ++i) {
+        if (__xstat(3, i ? path[i - 1] : STOCK_DB_PATH, s)) {
+            if (!i) return 0;
+            sig[i * 3] = sig[i * 3 + 1] = sig[i * 3 + 2] = ~0u;
+        } else {
+            sig[i * 3] = s[0x40 / 4], sig[i * 3 + 1] = s[0x44 / 4], sig[i * 3 + 2] = s[0x30 / 4];
+        }
+    }
+    return 1;
+}
+
+static int dp_cache_equal(const unsigned *a, const unsigned *b) {
+    unsigned i;
+    for (i = 0; i < DP_CACHE_SIG; ++i)
+        if (a[i] != b[i]) return 0;
+    return 1;
+}
 
 static struct {
     void *win, *lv, *sv, *view, *shuf, *play, *glyph, *add;
@@ -1602,6 +1645,7 @@ static struct {
     pick_t *
         rows; /* the mix's songs that are in the library and on the card, copied (strings strdup'ed), in the mix's order */
     unsigned n;
+    unsigned cache_epoch, cache_ok, sig[DP_CACHE_SIG];
     unsigned day, made; /* the mix's day and made time (the Updated line) */
     void *art; /* at most one bitmap; only blitted after the last row is written */
     unsigned art_y, art_n, art_fill;
@@ -2253,8 +2297,13 @@ static void dp_release(void) {
     m1_timer_stop(&dp.age_timer);
     grid_free(&dp.g);
     if (dp.art) bitmap_destroy(dp.art);
-    for (i = 0; i < dp.n; ++i) dm_rec_free(&dp.rows[i]);
-    free(dp.rows);
+    if (dp.win && dp.view && dp.cache_ok && dp.cache_epoch == dpc.epoch && !dpc.rows) {
+        dpc.rows = dp.rows, dpc.n = dp.n;
+        memcpy(dpc.sig, dp.sig, sizeof dpc.sig);
+    } else {
+        for (i = 0; i < dp.n; ++i) dm_rec_free(&dp.rows[i]);
+        free(dp.rows);
+    }
     memset(&dp, 0, sizeof dp);
 }
 
@@ -2283,8 +2332,23 @@ static void dp_keys(void) {
 /* The mix's songs that are in the library and on the card, copied from the library as the Songs page loads it (one stock query, one hash pass over it): dp.rows, dp.n. */
 static void dp_songs(void) {
     const char *paths[MIX_SONGS];
-    unsigned at[MIX_SONGS], np = dm_paths(paths), i;
-    void *lib = np ? dm_rows(paths, np) : (void *)0;
+    unsigned at[MIX_SONGS], np = dm_paths(paths), i, end[DP_CACHE_SIG];
+    int sig_ok = np && dp_cache_sig(dp.sig);
+    void *lib;
+    if (dpc.rows) {
+        if (sig_ok && np == dpc.n && dp_cache_equal(dp.sig, dpc.sig)) {
+            for (i = 0; i < np; ++i)
+                if (strcmp(paths[i], cc_str(dpc.rows[i].raw, REC_PATH)) || access(paths[i], F_OK)) break;
+            if (i == np) {
+                dp.rows = dpc.rows, dp.n = dpc.n;
+                dpc.rows = (pick_t *)0, dpc.n = 0;
+                dp.cache_epoch = dpc.epoch, dp.cache_ok = 1;
+                return;
+            }
+        }
+        dp_cache_drop();
+    }
+    lib = np ? dm_rows(paths, np) : (void *)0;
     dp.rows = np ? calloc(np, sizeof(pick_t)) : (pick_t *)0;
     if (lib && dp.rows) {
         dm_mix_find(lib, paths, np, at);
@@ -2292,6 +2356,9 @@ static void dp_songs(void) {
             if (at[i] != ~0u && !access(paths[i], F_OK)) dm_rec_copy(&dp.rows[dp.n++], deque_at(lib, at[i]));
     }
     if (lib) dm_rows_done();
+    /* No negative cache: missing files or rows are checked again next time. */
+    dp.cache_epoch = dpc.epoch;
+    dp.cache_ok = sig_ok && dp.n == np && dp_cache_sig(end) && dp_cache_equal(dp.sig, end);
 }
 
 /* The page. 0 once it is up (or already open); -1 when nothing could be made (no song of the mix left in the library and on the card: the usual message; no window, an asset

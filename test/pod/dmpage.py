@@ -973,4 +973,33 @@ def free_tests(ctx):
     expect(opened(12) is not None, 'the page opens again on a fresh machine')
 
 
-SECTIONS = [constants_tests, colour_tests, open_tests, paint_tests, bar_tests, loader_tests, touch_tests, add_tests, text_tests, fallback_tests, cost_tests, free_tests]
+def warm_tests(ctx):
+    expect = ctx.expect
+    t = PG(count=PERF)
+    t.world(uniq_songs(), 12)
+    db = '/mnt/data/database.db'
+    t.db = {db: [50, 0, 1000]}
+    t.boot()
+    query = lambda calls: any(c[0] == 'toolsQueryDbTable' for c in calls)
+    expect(query(t.card_tap()), 'the first open reads the mix rows from the database')
+    cold = t.icount if PERF else 0
+    t.fire_page_window(EVT_DESTROY)
+    expect(not query(t.card_tap()), 'warm open reuses the bounded copied metadata, never a stock deque')
+    if PERF:
+        warm = t.icount
+        print(f'  (Daily Mix tap: cold {cold:,}, warm {warm:,} Unicorn instructions)')
+        expect(warm < cold, 'warm open does less work than cold open')
+    expect(any(s == 'label_dp_row' for s in t.paint(0)[2]), 'cached rows appear on the first frame')
+    t.fire_page_window(EVT_DESTROY)
+    t.db[db + '-wal'] = [51, 0, 100]
+    expect(query(t.card_tap()), 'a new WAL invalidates warm rows')
+    t.fire_page_window(EVT_DESTROY)
+    absent = t.songs[0]['path']
+    t.present.discard(absent)
+    expect(query(t.card_tap()), 'a missing SD path invalidates the cache even when database files match')
+    t.fire_page_window(EVT_DESTROY)
+    t.present.add(absent)
+    expect(query(t.card_tap()), 'a missing file is never negatively cached')
+
+
+SECTIONS = [constants_tests, colour_tests, open_tests, paint_tests, bar_tests, loader_tests, touch_tests, add_tests, text_tests, fallback_tests, cost_tests, free_tests, warm_tests]

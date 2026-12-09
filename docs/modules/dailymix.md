@@ -199,6 +199,11 @@ these names occur in no other function, see [playlists](playlists.md).
 
 ## The page
 
+Reopening can reuse at most one mix of copied song metadata (no stock deque or bitmap retained).
+Reuse requires the same mix paths, all files present, the same mounted SD filesystem identity
+and matching size and modification timestamps for the database, WAL and journal. Missing rows
+are never cached. A new mix or destruction of Home discards the cache.
+
 An Apple-style playlist page ("Heavy Rotation"), opened by a tap on the card. Own window
 `ui/m1plus_dailymix.bin`, no navbar, no hook, no boot-path code: the stock `list_view` >
 `scroll_view` over the whole 450 px, one content view `view_dm` that paints the art, lines and
