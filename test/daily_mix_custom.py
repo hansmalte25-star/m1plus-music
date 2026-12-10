@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone custom Daily Mix checks. No stock demo, Unicorn or firmware toolchain required.
+"""Standalone custom Daily Mix checks with host and MIPS clang compilation.
 Compiles the exact selection functions from patch/dailymix.c with a minimal job harness.
 Does not test the whole target payload or actual player widgets.
 """
@@ -27,16 +27,17 @@ def chunk(start, end):
 # Extract the exact firmware candidate type and pure selection functions.
 c = '#include <stdint.h>\n' + '\n'.join(f'#define {k} {v}' for k,v in X.O.items() if k.startswith('MIX_')) + '\n'
 c += chunk('typedef struct {\n    int score;', 'typedef struct {\n    unsigned char raw')
-c += 'typedef struct { cand_t *c; unsigned nc; unsigned short pick[MIX_SONGS]; unsigned npick,lvl,known_target,seed,phase; } job_t;\n#define PH_COPY 1\n'
+c += 'typedef struct { cand_t *c; unsigned nc,known; unsigned short pick[MIX_SONGS]; unsigned npick,lvl,known_target,seed,phase; } job_t;\n#define PH_COPY 1\n'
 c += chunk('static unsigned dm_xs(', '/* FNV-1a')
 c += chunk('static unsigned dm_lg(', 'static unsigned dm_lum(')
 c += chunk('static int dm_score(', 'static int dm_ph_score(')
 c += chunk('static const unsigned char dm_cap_artist[3]', '/* The picked records, copied out')
 # Use the exact quota computation in the library phase, including shortages.
-quota = chunk('        unsigned known = 0, target;', '        dm_small =')
+quota = chunk('        unsigned known = j->known, target;', '        dm_small =')
 c += '''int choose(cand_t *c, unsigned n, unsigned seed, unsigned short *out, unsigned *totals) {
  job_t job = {0}, *j = &job; unsigned i; j->c=c; j->nc=n; j->seed=seed;
  if(n < MIX_MIN_LIB) return 0;
+ for(i=0;i<n;++i)if(c[i].plays || c[i].rec || c[i].fav)++j->known;
 '''+quota+'''
  for(i=0;i<n;++i)c[i].score=dm_score(&c[i], totals[i],seed);
  while(!j->phase) if(!dm_ph_pick(j)) return 0;

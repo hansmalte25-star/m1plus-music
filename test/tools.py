@@ -4,14 +4,14 @@ update files and check.py's pass/fail/--update decisions.
 
   uv run python -I test/tools.py
 """
-import argparse, contextlib, hashlib, io, os, shutil, signal, subprocess, sys, tarfile, tempfile, threading, time
+import argparse, contextlib, hashlib, io, os, shutil, signal, struct, subprocess, sys, tarfile, tempfile, threading, time
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import fwtool, check   # noqa: E402
-import workflow, buildcache, autotime
+import workflow, buildcache, autotime, ci_private, ci_validate, doctor, verify_firmware
 import build
 
 DEV = build.PKG_PREFIX + 'z'   # the dev head, from the one source: tools/build.py
@@ -25,15 +25,16 @@ def expect(name, cond):
     else: fail += 1; print(f'FAIL {name}')
 
 
-def make(path, manifest=None, files=None, extra=(), model='Shanling M1 Plus', dup=None, drop=()):
+def make(path, manifest=None, files=None, extra=(), model='Shanling M1 Plus', dup=None, drop=(), pax=False, version='V9.9x'):
     """A synthetic update tar. files: payload name -> bytes; manifest: list of lines (default: correct)."""
     files = {'recovery-update/xImage': b'kernel', 'recovery-update/rootfs.squashfs': b'rootfs'} if files is None else files
     if manifest is None:
         manifest = [f'{hashlib.md5(d).hexdigest()}  {n}' for n, d in files.items()]
-    info = '\n'.join([model, 'V9.9x'] + manifest) + '\n'
+    info = '\n'.join([model, version] + manifest) + '\n'
     with tarfile.open(path, 'w') as t:
         def add(name, data, typ=tarfile.REGTYPE):
             ti = tarfile.TarInfo(name); ti.type = typ; ti.size = len(data) if typ == tarfile.REGTYPE else 0
+            if pax and name == fwtool.INFO_NAME: ti.pax_headers = {'comment': 'extended header'}
             t.addfile(ti, io.BytesIO(data) if typ == tarfile.REGTYPE else None)
         add(fwtool.INFO_NAME, info.encode())
         add('recovery-update', b'', tarfile.DIRTYPE)
@@ -47,6 +48,93 @@ def problems(**kw):
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, 'u.bin'); make(p, **kw)
         return fwtool.verify_package(p)[0]
+
+
+def firmware_package_tests():
+    kernel, rootfs = fwtool.PAYLOAD
+    kernel_sha = hashlib.sha256(b'kernel').hexdigest()
+    superblock = struct.pack('<4sIIIIHHHHHHQQQQQQQQ', b'hsqs', 2, 1000, 131_072, 0,
+                             3, 17, 0, 1, 4, 0, 0, 96, 0, 0, 0, 0, 0, 0)
+    with tempfile.TemporaryDirectory() as directory:
+        package = Path(directory) / 'synthetic.bin'
+        files = {kernel: b'kernel', rootfs: superblock}
+        make(package, files=files)
+        digest = workflow.sha(package)
+        with patch.object(verify_firmware, 'verify_rootfs', return_value={'rootfs_sha256': 'fixture'}):
+            report = verify_firmware.inspect_package(package, digest, kernel_sha=kernel_sha)
+        expect('synthetic package layout and digests reported',
+               report['package_sha256'] == digest and report['kernel_sha256'] == kernel_sha
+               and report['squashfs']['compression'] == 'lzo')
+        duplicate = Path(directory) / 'duplicate.bin'
+        make(duplicate, files=files)
+        expect('repeated synthetic package has identical SHA-256', workflow.sha(duplicate) == digest)
+
+        def rejects(label, message, want=None):
+            try:
+                verify_firmware.inspect_package(package, want or workflow.sha(package), kernel_sha=kernel_sha)
+            except ValueError as error:
+                expect(label, message in str(error))
+            else:
+                expect(label, False)
+
+        rejects('wrong full SHA-256 rejected', 'package SHA-256 mismatch', want='0' * 64)
+        make(package, files={**files, kernel: b'changed kernel'})
+        rejects('rehashed changed kernel still rejected', 'system kernel SHA-256 differs from stock')
+        make(package, files={**files, rootfs: b'invalid superblock'})
+        rejects('invalid rootfs rejected even with matching checksums', 'complete SquashFS superblock')
+        make(package, files={**files, rootfs: superblock[:40] + struct.pack('<Q', 128) + superblock[48:]})
+        rejects('out-of-bounds SquashFS rejected', 'invalid SquashFS size')
+        for extra in ('bootloader', 'recovery-update/kernel2'):
+            make(package, files=files, extra=(extra,))
+            rejects(f'{extra} rejected', 'unexpected member')
+        make(package, files=files, pax=True)
+        rejects('PAX extra header rejected', 'extended or nonconsecutive TAR header')
+        make(package, files=files)
+        original = package.read_bytes()
+        with tarfile.open(package, 'r:') as archive:
+            end = archive.getmember(rootfs).offset_data + tarfile.BLOCKSIZE
+            manifest_end = archive.getmember(fwtool.INFO_NAME).offset_data + archive.getmember(fwtool.INFO_NAME).size
+        package.write_bytes(original[:end + tarfile.BLOCKSIZE])
+        rejects('truncated archive with intact member MD5s rejected', 'missing or corrupt TAR end markers')
+        package.write_bytes(original + b'covert trailing data')
+        rejects('nonzero TAR trailer rejected', 'invalid data after TAR end markers')
+        package.write_bytes(original[:manifest_end] + b'X' + original[manifest_end + 1:])
+        rejects('nonzero member padding rejected', 'invalid TAR member padding')
+
+
+def firmware_decode_tests():
+    kernel, rootfs = fwtool.PAYLOAD
+    with tempfile.TemporaryDirectory() as directory:
+        fixture = Path(directory)
+        if not doctor.squashfs_metadata(fixture):
+            raise SystemExit('native package fixture did not preserve metadata')
+        image = (fixture / 'probe.sqfs').read_bytes()
+        package = fixture / 'native-fixture.bin'
+        kernel_sha = hashlib.sha256(b'kernel').hexdigest()
+
+        make(package, files={kernel: b'kernel', rootfs: image})
+        report = verify_firmware.inspect_package(package, workflow.sha(package), kernel_sha=kernel_sha)
+        expect('real LZO rootfs decoded and hashed',
+               report['rootfs_sha256'] == hashlib.sha256(image).hexdigest())
+        expect('decoded rootfs file data fingerprint is independent of compression',
+               report['rootfs_file_stream_sha256'] == hashlib.sha256(b'check').hexdigest())
+        make(package, files={kernel: b'kernel', rootfs: image}, version='V9.9y')
+        retagged = verify_firmware.inspect_package(package, workflow.sha(package), kernel_sha=kernel_sha)
+        differences = {field for field, equal in ci_private.compare(retagged, report).items() if not equal}
+        expect('manifest-only retag preserves rootfs data and metadata',
+               differences == {'package_sha256_equal', 'version_equal'})
+
+        # A valid-looking superblock, but its inode table points past the image.
+        bad_image = image[:64] + struct.pack('<Q', len(image) + 1) + image[72:]
+        make(package, files={kernel: b'kernel', rootfs: bad_image})
+        try:
+            verify_firmware.inspect_package(package, workflow.sha(package), kernel_sha=kernel_sha)
+        except ValueError as error:
+            expect('unreadable inode table rejected although the outer hashes match', 'SquashFS decode failed' in str(error))
+        else:
+            expect('unreadable inode table rejected although the outer hashes match', False)
+    print(f'{ok} passed, {fail} failed')
+    return bool(fail)
 
 
 def workflow_tests():
@@ -73,6 +161,9 @@ def workflow_tests():
                expected=check.ALL_TESTS, tests=tests) == 0 and len(golden.read_text().splitlines()) == 2)
         crashed = [{'test': 'tools', 'rc': -signal.SIGILL, 'counts': None, 'secs': 0, 'log': ''}]
         expect('native crash without assertion output fails', gate(expected=['tools'], tests=crashed) == 1)
+        duplicate = crashed + [{'test': 'tools', 'rc': 0, 'counts': None, 'secs': 0, 'log': ''}]
+        expect('duplicate result cannot mask a failed task', gate(expected=['tools'], tests=duplicate) == 1)
+        expect('receipt requires exact task inventory', not check.complete_tests(['docs'], tests=duplicate))
 
     for args in (['--update', '--no-tests'], ['--update', '--only', 'release'], ['--dev', '--test', 'tools']):
         r = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'tools/check.py'), *args], capture_output=True)
@@ -142,6 +233,12 @@ def workflow_tests():
         workflow.write(Path(td) / 'results.json', r)
         with patch.object(check, 'ALL_TESTS', ['tools']):
             expect('matching test receipt selects exact package', workflow.tested_package(td)[0] == package.resolve())
+            expect('quick receipt cannot attest PERF validation', refused(lambda: workflow.tested_package(td, require_perf=True)))
+            workflow.write(Path(td) / 'results.json', r | {'perf': True})
+            expect('complete PERF receipt selects exact package', workflow.tested_package(td, require_perf=True)[0] == package.resolve())
+            workflow.write(Path(td) / 'results.json', r | {'tests': r['tests'] * 2})
+            expect('duplicate receipt result rejected', refused(lambda: workflow.tested_package(td)))
+            workflow.write(Path(td) / 'results.json', r)
             package.write_bytes(b'tampered')
             expect('modified package rejected', refused(lambda: workflow.tested_package(td)))
             package.write_bytes(b'package'); r['tests'] = []; workflow.write(Path(td) / 'results.json', r)
@@ -193,6 +290,46 @@ def workflow_tests():
         expect('identical screenshot deduplicated', not pull_shots.import_shot(bmp, out))
         Image.new('RGB', (1, 1), 'blue').save(bmp)
         expect('reused screenshot number preserves both images', pull_shots.import_shot(bmp, out) and len(list(out.glob('*.png'))) == 2)
+
+
+def host_status_tests():
+    cases = (
+        ('passed', (), 0, (), True),
+        ('failed', (), 1, (), False),
+        ('skipped', (), 0, ('fixture',), False),
+        ('unavailable', ('m1plus-fixture-nonexistent-command',), 0, (), False),
+    )
+    with tempfile.TemporaryDirectory() as td, contextlib.redirect_stdout(io.StringIO()):
+        report = Path(td)
+        for status, dependencies, rc, skip, passed in cases:
+            tasks = [('fixture', ['fixture'], dependencies)]
+            with patch.object(ci_validate, 'plan', return_value=tasks), \
+                    patch.object(workflow, 'run_logged', return_value=(rc, '')), \
+                    patch.object(workflow, 'environment', return_value={}), \
+                    patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': ''}):
+                failed = ci_validate.run(report, skip)
+            data = workflow.read(report / 'results.json')
+            expect(f'host required {status} status and exit',
+                   failed == (not passed) and data['passed'] is passed and data['scope'] == 'host'
+                   and data['checks'][-1]['status'] == status)
+
+
+def private_version_tests():
+    environment = {tool: f'{tool} version {version}' for tool, version in ci_private.VERSIONS.items()}
+    environment['requirements'] = {'unicorn': '2.1.4'}
+    try:
+        ci_private.check_versions(environment)
+    except ValueError:
+        expect('private preflight accepts exact versions', False)
+    else:
+        expect('private preflight accepts exact versions', True)
+    for tool, version in ci_private.VERSIONS.items():
+        try:
+            ci_private.check_versions(environment | {tool: f'version {version}0'})
+        except ValueError:
+            expect(f'private preflight rejects different {tool}', True)
+        else:
+            expect(f'private preflight rejects different {tool}', False)
 
 
 def icon_fetch_tests():
@@ -317,11 +454,15 @@ def main():
         expect(f'autotime refuses a changed byte at {a:#x} and writes nothing', refused and bytes(img) == before)
     icon_fetch_tests()
     workflow_tests()
+    host_status_tests()
+    private_version_tests()
+    firmware_package_tests()
     print(f'{ok} passed, {fail} failed')
     sys.exit(1 if fail else 0)
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--signal-child']: os.kill(os.getpid(), signal.SIGTERM)
+    if sys.argv[1:] == ['--native-package']: sys.exit(firmware_decode_tests())
+    elif sys.argv[1:] == ['--signal-child']: os.kill(os.getpid(), signal.SIGTERM)
     elif sys.argv[1:] == ['--timeout-child']: time.sleep(10)
     else: main()

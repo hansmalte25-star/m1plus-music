@@ -21,7 +21,7 @@ c='''#include <stdio.h>
 #define SE_QMAX 64
 #define SE_TERMS 8
 static struct { int seen,nterms,nq; char query[64]; unsigned q[66],toff[8],tlen[8];
- int nrows,press,down,chip; unsigned nc[4],*cand[4]; unsigned char *sc[4]; } se;
+ int nrows,press,down,chip,scan; unsigned nc[4],*cand[4]; unsigned char *sc[4]; } se;
 static unsigned se_hanzi(unsigned c) { (void)c; return 0; }
 '''+take(s,'static unsigned\nse_next','/* The initials of a character')+take(s,'/* The folded s,','/* The key of a record')+'''
 int song(const char *title,const char *q) {unsigned key[162],n=se_fold(title,key,160);se_set_query(q);return se_test(key,n,n);}
@@ -38,7 +38,9 @@ static void se_grids_reset(void){}
 int capped_phrase(int chip){unsigned cand[241];unsigned char sc[241];int i;
  for(i=0;i<241;i++){cand[i]=i;sc[i]=song(i==240?"Shine On You Crazy Diamond":"Every Crazy You On", "e on you c");}
  se.nc[2]=241;se.cand[2]=cand;se.sc[2]=sc;se.chip=chip;se_build();
- i=(result_rows[0]==240 && se.nrows==(chip==0?30:200));se.nc[2]=0;return i;}
+ i=(result_rows[0]==240 && se.nrows==(chip==0?30:200));
+ se.scan=1;se_build();i=i && se.nrows==0;
+ se.scan=0;se.nc[2]=0;return i;}
 #define FO_SEARCH_DEPTH 24
 #define FO_SEARCH_MAX 512
 #define FO_SEARCH_BATCH 48

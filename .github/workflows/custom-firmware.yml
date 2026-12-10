@@ -1,63 +1,59 @@
-name: Custom firmware build
+name: Firmware host validation
+
 on:
-  push:
-    branches: [custom-firmware]
-  workflow_dispatch:
+  pull_request:
+
 permissions:
   contents: read
+
+concurrency:
+  group: firmware-validation-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    runs-on: macos-15
-    timeout-minutes: 90
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     env:
-      STOCK_FIRMWARE_URL: ${{ vars.STOCK_FIRMWARE_URL }}
+      LLVM_BIN: /usr/lib/llvm-18/bin
+      LLD_BIN: /usr/lib/llvm-18/bin
+      UV_PYTHON: '3.15.2'
     steps:
-      - uses: actions/checkout@v4
-      - name: Install native tools
-        run: |
-          brew install uv squashfs llvm lld ffmpeg
-          echo "LLVM_BIN=$(brew --prefix llvm)/bin" >> "$GITHUB_ENV"
-          echo "LLD_BIN=$(brew --prefix lld)/bin" >> "$GITHUB_ENV"
-      - name: Python environment
-        run: make setup
-      - name: Custom regression tests
-        run: |
-          export PATH="$LLVM_BIN:$PATH"
-          uv run --locked python test/daily_mix_custom.py
-          uv run --locked python test/extra_custom.py
-      - name: Obtain pinned official firmware
-        run: |
-          if [ -z "$STOCK_FIRMWARE_URL" ]; then
-            echo "::error::Set repository Actions variable STOCK_FIRMWARE_URL to a direct download of the official V2.3 ZIP or BIN."
-            exit 1
-          fi
-          mkdir -p firmware
-          curl --fail --location --retry 3 "$STOCK_FIRMWARE_URL" -o "$RUNNER_TEMP/stock"
-          uv run --locked python -c 'import hashlib, pathlib, sys, zipfile; p=pathlib.Path(sys.argv[1]); want="eddbec78d1994e64973461fe46ebcfad5022a448bde529fd0cbadbf6e183aef4"; data=p.read_bytes(); candidates=[data] if not zipfile.is_zipfile(p) else [zipfile.ZipFile(p).read(n) for n in zipfile.ZipFile(p).namelist() if n.lower().endswith(".bin")]; matches=[b for b in candidates if hashlib.sha256(b).hexdigest()==want]; assert len(matches)==1, "Official firmware SHA-256 mismatch"; pathlib.Path("firmware/M1 Plus Firmware V2.3.bin").write_bytes(matches[0])' "$RUNNER_TEMP/stock"
-      - name: Fetch pinned dependencies
-        run: |
-          uv run --locked python -I tools/mod_font.py --fetch
-          uv run --locked python -I tools/mod_wpa.py --fetch
-          make doctor
-      - name: Build and run full development tests
-        run: make dev FRESH=1 PERF=1 JOBS=2
-      - name: Verify and stage package
-        run: |
-          uv run --locked python -I tools/fwtool.py verify out/dev/latest/update.bin
-          mkdir -p artifact
-          cp out/dev/latest/update.bin out/dev/latest/results.json artifact/
-          (cd artifact && shasum -a 256 update.bin > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          name: m1plus-custom-firmware
-          path: artifact/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: failure()
+          fetch-depth: 0 # documentation validation checks historical commits
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
         with:
-          name: build-diagnostics
+          version: '0.13.9'
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            pyproject.toml
+            .github/workflows/custom-firmware.yml
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18 \
+            liblzo2-dev zlib1g-dev liblzma-dev liblz4-dev libzstd-dev
+          archive="$RUNNER_TEMP/squashfs-tools-4.7.5.tar.gz"
+          curl --fail --location --retry 3 \
+            https://codeload.github.com/plougher/squashfs-tools/tar.gz/refs/tags/4.7.5 -o "$archive"
+          printf '%s  %s\n' 547b7b7f4d2e44bf91b6fc554664850c69563701deab9fd9cd7e21f694c88ea6 "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          make -j2 -C "$RUNNER_TEMP/squashfs-tools-4.7.5/squashfs-tools" INSTALL_PREFIX="$RUNNER_TEMP/squashfs" install
+          printf '%s\n' "$RUNNER_TEMP/squashfs/bin" "$LLVM_BIN" >> "$GITHUB_PATH"
+      - name: Sync locked Python dependencies
+        run: uv sync --locked
+      - name: Run firmware-free regressions
+        run: uv run --locked python -I tools/ci_validate.py --report out/ci
+      - name: Upload public validation logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: firmware-host-validation
           path: |
-            out/dev/**/results.json
-            out/dev/**/*.log
-            work/check/**/*.log
-          if-no-files-found: ignore
+            out/ci/results.json
+            out/ci/*.log
+          retention-days: 7
+          if-no-files-found: error

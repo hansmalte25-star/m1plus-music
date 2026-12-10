@@ -23,12 +23,15 @@ def md5(path):
     return h.hexdigest()
 
 def sq_superblock(path):
-    with open(path, 'rb') as f: s = f.read(96)
+    with open(path, 'rb') as f: return read_sq_superblock(f)
+
+def read_sq_superblock(stream):
+    s = stream.read(96)
+    if len(s) != 96 or s[:4] != b'hsqs': raise ValueError('not a complete SquashFS superblock')
     f = struct.unpack('<4sIIIIHHHHHHQQQQQQQQ', s)
-    assert f[0] == b'hsqs', 'not a squashfs'
     return {'inodes': f[1], 'mkfs_time': f[2], 'block_size': f[3], 'fragments': f[4],
             'compression': SQ_COMP.get(f[5], f[5]), 'flags': f[7], 'ids': f[8],
-            'version': f'{f[9]}.{f[10]}', 'bytes_used': f[13]}
+            'version': f'{f[9]}.{f[10]}', 'bytes_used': f[12]}
 
 def parse_info(text):
     lines = text.rstrip('\n').split('\n')
@@ -61,12 +64,12 @@ MODEL = 'Shanling M1 Plus'
 PAYLOAD = ('recovery-update/xImage', 'recovery-update/rootfs.squashfs')   # the only files an update carries
 MEMBERS = {INFO_NAME, 'recovery-update', *PAYLOAD}
 
-def verify_package(path):
+def verify_package(path=None, *, fileobj=None):
     """Strict check of an update file without extracting it: exactly the expected members (regular files,
     the one directory, no duplicates or other paths), a well-formed manifest (model, version, exactly one
     md5 line per payload file) and matching md5s. Returns (problems, lines to print)."""
     bad, out = [], []
-    try: t = tarfile.open(path)
+    try: t = tarfile.open(path, fileobj=fileobj)
     except (tarfile.TarError, OSError) as e: return [f'not a readable tar: {e}'], out
     with t:
         names = t.getnames()
@@ -76,6 +79,9 @@ def verify_package(path):
         for m in t.getmembers():
             if m.name in MEMBERS and m.type != (tarfile.DIRTYPE if m.name == 'recovery-update' else tarfile.REGTYPE):
                 bad.append(f'{m.name}: wrong member type {m.type!r}')
+            elif m.name == INFO_NAME and not 0 < m.size <= 4096:
+                bad.append(f'{m.name}: invalid manifest size {m.size}')
+        if bad: return bad, out
         try: lines = t.extractfile(INFO_NAME).read().decode().rstrip('\n').split('\n')
         except (KeyError, AttributeError, UnicodeDecodeError): return bad + [f'{INFO_NAME} unreadable'], out
         sums = {}
