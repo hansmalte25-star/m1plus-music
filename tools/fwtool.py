@@ -79,6 +79,8 @@ def verify_package(path=None, *, fileobj=None):
         for m in t.getmembers():
             if m.name in MEMBERS and m.type != (tarfile.DIRTYPE if m.name == 'recovery-update' else tarfile.REGTYPE):
                 bad.append(f'{m.name}: wrong member type {m.type!r}')
+            elif m.name == INFO_NAME and not 0 < m.size <= 4096:
+                bad.append(f'{m.name}: invalid manifest size {m.size}')
         if bad: return bad, out
         try: lines = t.extractfile(INFO_NAME).read().decode().rstrip('\n').split('\n')
         except (KeyError, AttributeError, UnicodeDecodeError): return bad + [f'{INFO_NAME} unreadable'], out

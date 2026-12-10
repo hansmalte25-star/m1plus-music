@@ -74,6 +74,8 @@ def plan():
         ('llvm-lld-mips', native + ['llvm'], (clang, llvm_path('ld.lld'), llvm_path('llvm-readelf'))),
         ('unicorn-mips', python + [str(ROOT / 'tools/doctor.py'), '--emulator'], ()),
         ('squashfs-lzo', native + ['squashfs'], ('mksquashfs', 'unsquashfs')),
+        ('package-decode', python + [str(ROOT / 'test/tools.py'), '--native-package'],
+         ('mksquashfs', 'unsquashfs')),
         *((name, check.test_cmd(name, None), ('cc',) if name == 'coverflow' or name in check.MATTE_HOST
            and name != 'matte_assets' else ()) for name in HOST_TESTS),
         ('daily-mix-custom', python + [str(ROOT / 'test/daily_mix_custom.py')], ('cc', clang)),

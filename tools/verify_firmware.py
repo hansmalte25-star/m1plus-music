@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Validate an existing private Shanling M1 Plus package without extracting or writing it."""
+"""Validate a private Shanling M1 Plus package without modifying it or extracting its filesystem."""
 
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import tarfile
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fwtool
@@ -16,6 +19,43 @@ import fwtool
 # Official stock V2.3 pins, documented in docs/firmware.md.
 STOCK_KERNEL_SHA256 = 'e7e305152ee0c4815c9399fe56b2773affef287ad6b7dd2723f2e45df2004498'
 STOCK_ROOTFS_SIZE = 55_885_824
+
+
+def check_tar_layout(archive, stream):
+    """Require consecutive plain headers and an intact zero-filled archive terminator."""
+    end = 0
+    for member in archive:
+        if member.offset != end or member.offset_data != end + tarfile.BLOCKSIZE or member.sparse is not None:
+            raise ValueError(f'extended or nonconsecutive TAR header at offset {end}')
+        data_end = member.offset_data + member.size
+        padding = -data_end % tarfile.BLOCKSIZE
+        stream.seek(data_end)
+        if stream.read(padding) != bytes(padding):
+            raise ValueError(f'invalid TAR member padding at offset {data_end}')
+        end = data_end + padding
+
+    stream.seek(end)
+    if stream.read(2 * tarfile.BLOCKSIZE) != bytes(2 * tarfile.BLOCKSIZE):
+        raise ValueError('missing or corrupt TAR end markers')
+    for padding in iter(lambda: stream.read(1 << 20), b''):
+        if len(padding) % tarfile.BLOCKSIZE or any(padding):
+            raise ValueError('invalid data after TAR end markers')
+
+
+def verify_rootfs(source):
+    """Decode all represented filesystem data in a bounded subprocess, without unpacking paths."""
+    with tempfile.TemporaryDirectory() as directory:
+        image = Path(directory) / 'rootfs.sqfs'
+        with image.open('w+b') as out:
+            shutil.copyfileobj(source, out, length=1 << 20)
+            out.seek(0)
+            digest = hashlib.file_digest(out, 'sha256').hexdigest()
+        result = subprocess.run(['unsquashfs', '-strict-errors', '-processors', '1', '-pf', '-', str(image)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
+        if result.returncode:
+            details = result.stderr.decode(errors='replace').strip()
+            raise ValueError(f'SquashFS decode failed (exit {result.returncode}): {details}')
+    return digest
 
 
 def inspect_package(path, expected_sha, *, kernel_sha=STOCK_KERNEL_SHA256):
@@ -30,6 +70,7 @@ def inspect_package(path, expected_sha, *, kernel_sha=STOCK_KERNEL_SHA256):
 
         package.seek(0)
         with tarfile.open(fileobj=package, mode='r:') as archive:
+            check_tar_layout(archive, package)
             info = fwtool.parse_info(archive.extractfile(fwtool.INFO_NAME).read().decode())
             kernel, rootfs = fwtool.PAYLOAD
             with archive.extractfile(kernel) as source:
@@ -46,8 +87,11 @@ def inspect_package(path, expected_sha, *, kernel_sha=STOCK_KERNEL_SHA256):
             if not 96 <= superblock['bytes_used'] <= rootfs_size <= STOCK_ROOTFS_SIZE:
                 raise ValueError(f'invalid SquashFS size: {superblock["bytes_used"]} used, '
                                  f'{rootfs_size} archived, {STOCK_ROOTFS_SIZE} stock limit')
+            with archive.extractfile(rootfs) as source:
+                rootfs_digest = verify_rootfs(source)
     return dict(model=info['model'], version=info['version'], package_sha256=digest,
-                kernel_sha256=got_kernel, rootfs_size=rootfs_size, squashfs=superblock)
+                kernel_sha256=got_kernel, rootfs_sha256=rootfs_digest, rootfs_size=rootfs_size,
+                squashfs=superblock)
 
 
 def main():
@@ -59,7 +103,7 @@ def main():
         parser.error('--sha256 requires exactly 64 hexadecimal digits')
     try:
         print(json.dumps(inspect_package(args.package, args.sha256), indent=2))
-    except (OSError, tarfile.TarError, ValueError, KeyError) as error:
+    except (OSError, tarfile.TarError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(f'Package validation failed: {error}', file=sys.stderr)
         return 1
     return 0

@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import fwtool, check   # noqa: E402
-import workflow, buildcache, autotime, ci_validate, verify_firmware
+import workflow, buildcache, autotime, ci_validate, doctor, verify_firmware
 import build
 
 DEV = build.PKG_PREFIX + 'z'   # the dev head, from the one source: tools/build.py
@@ -25,7 +25,7 @@ def expect(name, cond):
     else: fail += 1; print(f'FAIL {name}')
 
 
-def make(path, manifest=None, files=None, extra=(), model='Shanling M1 Plus', dup=None, drop=()):
+def make(path, manifest=None, files=None, extra=(), model='Shanling M1 Plus', dup=None, drop=(), pax=False):
     """A synthetic update tar. files: payload name -> bytes; manifest: list of lines (default: correct)."""
     files = {'recovery-update/xImage': b'kernel', 'recovery-update/rootfs.squashfs': b'rootfs'} if files is None else files
     if manifest is None:
@@ -34,6 +34,7 @@ def make(path, manifest=None, files=None, extra=(), model='Shanling M1 Plus', du
     with tarfile.open(path, 'w') as t:
         def add(name, data, typ=tarfile.REGTYPE):
             ti = tarfile.TarInfo(name); ti.type = typ; ti.size = len(data) if typ == tarfile.REGTYPE else 0
+            if pax and name == fwtool.INFO_NAME: ti.pax_headers = {'comment': 'extended header'}
             t.addfile(ti, io.BytesIO(data) if typ == tarfile.REGTYPE else None)
         add(fwtool.INFO_NAME, info.encode())
         add('recovery-update', b'', tarfile.DIRTYPE)
@@ -59,7 +60,8 @@ def firmware_package_tests():
         files = {kernel: b'kernel', rootfs: superblock}
         make(package, files=files)
         digest = workflow.sha(package)
-        report = verify_firmware.inspect_package(package, digest, kernel_sha=kernel_sha)
+        with patch.object(verify_firmware, 'verify_rootfs', return_value='decoded-fixture'):
+            report = verify_firmware.inspect_package(package, digest, kernel_sha=kernel_sha)
         expect('synthetic package layout and digests reported',
                report['package_sha256'] == digest and report['kernel_sha256'] == kernel_sha
                and report['squashfs']['compression'] == 'lzo')
@@ -85,6 +87,47 @@ def firmware_package_tests():
         for extra in ('bootloader', 'recovery-update/kernel2'):
             make(package, files=files, extra=(extra,))
             rejects(f'{extra} rejected', 'unexpected member')
+        make(package, files=files, pax=True)
+        rejects('PAX extra header rejected', 'extended or nonconsecutive TAR header')
+        make(package, files=files)
+        original = package.read_bytes()
+        with tarfile.open(package, 'r:') as archive:
+            end = archive.getmember(rootfs).offset_data + tarfile.BLOCKSIZE
+            manifest_end = archive.getmember(fwtool.INFO_NAME).offset_data + archive.getmember(fwtool.INFO_NAME).size
+        package.write_bytes(original[:end + tarfile.BLOCKSIZE])
+        rejects('truncated archive with intact member MD5s rejected', 'missing or corrupt TAR end markers')
+        package.write_bytes(original + b'covert trailing data')
+        rejects('nonzero TAR trailer rejected', 'invalid data after TAR end markers')
+        package.write_bytes(original[:manifest_end] + b'X' + original[manifest_end + 1:])
+        rejects('nonzero member padding rejected', 'invalid TAR member padding')
+
+
+def firmware_decode_tests():
+    kernel, rootfs = fwtool.PAYLOAD
+    with tempfile.TemporaryDirectory() as directory:
+        fixture = Path(directory)
+        if not doctor.squashfs_metadata(fixture):
+            raise SystemExit('native package fixture did not preserve metadata')
+        image = (fixture / 'probe.sqfs').read_bytes()
+        package = fixture / 'native-fixture.bin'
+        kernel_sha = hashlib.sha256(b'kernel').hexdigest()
+
+        make(package, files={kernel: b'kernel', rootfs: image})
+        report = verify_firmware.inspect_package(package, workflow.sha(package), kernel_sha=kernel_sha)
+        expect('real LZO rootfs decoded and hashed',
+               report['rootfs_sha256'] == hashlib.sha256(image).hexdigest())
+
+        # A valid-looking superblock, but its inode table points past the image.
+        bad_image = image[:64] + struct.pack('<Q', len(image) + 1) + image[72:]
+        make(package, files={kernel: b'kernel', rootfs: bad_image})
+        try:
+            verify_firmware.inspect_package(package, workflow.sha(package), kernel_sha=kernel_sha)
+        except ValueError as error:
+            expect('unreadable inode table rejected although the outer hashes match', 'SquashFS decode failed' in str(error))
+        else:
+            expect('unreadable inode table rejected although the outer hashes match', False)
+    print(f'{ok} passed, {fail} failed')
+    return bool(fail)
 
 
 def workflow_tests():
@@ -390,6 +433,7 @@ def main():
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--signal-child']: os.kill(os.getpid(), signal.SIGTERM)
+    if sys.argv[1:] == ['--native-package']: sys.exit(firmware_decode_tests())
+    elif sys.argv[1:] == ['--signal-child']: os.kill(os.getpid(), signal.SIGTERM)
     elif sys.argv[1:] == ['--timeout-child']: time.sleep(10)
     else: main()

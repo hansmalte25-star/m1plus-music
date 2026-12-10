@@ -29,7 +29,7 @@ Verify an existing package using its independently trusted SHA-256.
 uv run --locked python -I tools/verify_firmware.py /private/update.bin --sha256 <receipt-sha256>
 ```
 
-This reads the package in place and checks the exact tar member allowlist, model and manifest, embedded MD5s, the stock V2.3 system kernel SHA-256, and the expected SquashFS layout and stock size limit. The tar allowlist excludes bootloader and recovery-kernel images. The layout check reads the SquashFS superblock. The pinned package SHA-256 verifies the remaining bytes against the trusted receipt.
+This checks the exact TAR member allowlist, headers, padding, archive terminator, model and manifest, embedded MD5s and stock V2.3 system kernel SHA-256. The allowlist excludes bootloader and recovery-kernel images. After checking the SquashFS superblock and stock size limit, it copies the opaque rootfs image to private scratch space and uses `unsquashfs` to decode its metadata and file data, with a timeout. It reports the rootfs SHA-256 and does not unpack filesystem paths. The expected package SHA-256 must come from an independent trusted receipt.
 
 The original HWT-3 build used LLVM/LLD 22.1.8, Python 3.15.2, SquashFS 4.7.5 and Unicorn 2.1.4. The host workflow probes a different LLVM major. Reproducing the original build requires the original toolchain and the sources, hashes and environment in the retained receipt. The build pins stock V2.3 in `tools/build.py`, Source Han Sans and Inter in `tools/mod_font.py`, and hostap and Debian headers in `tools/mod_wpa.py`. The main project's doctor checks those inputs locally. Full builds also need `llvm-objcopy`, `llvm-readelf`, the SquashFS tools and FFmpeg for the boot-logo tests.
 

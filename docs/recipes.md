@@ -145,7 +145,7 @@ Precedent: `tools/mod_bluealsa.py` (call-site hooks and a C payload in `bluealsa
 
 ## Collateral to expect
 
-- [CI host checks](ci-validation.md) require no stock inputs.
+- [CI checks and private package verification](ci-validation.md).
 - A page with a glass navbar capsule: set `m.nav_asset` to its built `ui/*.bin` in the page's test
   machine (precedent `test/pod/radio.py` `page_machine`).
 - A new top-level icon PNG prefix goes into `NEW_IMAGES` in `test/pod/navbars.py`.
