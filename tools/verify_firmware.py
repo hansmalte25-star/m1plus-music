@@ -44,18 +44,30 @@ def check_tar_layout(archive, stream):
 
 def verify_rootfs(source):
     """Decode all represented filesystem data in a bounded subprocess, without unpacking paths."""
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as decoded:
         image = Path(directory) / 'rootfs.sqfs'
         with image.open('w+b') as out:
             shutil.copyfileobj(source, out, length=1 << 20)
             out.seek(0)
             digest = hashlib.file_digest(out, 'sha256').hexdigest()
         result = subprocess.run(['unsquashfs', '-strict-errors', '-processors', '1', '-pf', '-', str(image)],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
+                                stdout=decoded, stderr=subprocess.PIPE, timeout=120)
         if result.returncode:
             details = result.stderr.decode(errors='replace').strip()
             raise ValueError(f'SquashFS decode failed (exit {result.returncode}): {details}')
-    return digest
+        decoded.seek(0)
+        metadata = hashlib.sha256()
+        for line in decoded:
+            if line == b'# START OF DATA - DO NOT MODIFY\n':
+                if decoded.readline() != b'#\n':
+                    raise ValueError('invalid SquashFS pseudo-file data marker')
+                break
+            metadata.update(line)
+        else:
+            raise ValueError('missing SquashFS pseudo-file data marker')
+        data = hashlib.file_digest(decoded, 'sha256').hexdigest()
+    return dict(rootfs_sha256=digest, rootfs_inventory_sha256=metadata.hexdigest(),
+                rootfs_file_stream_sha256=data)
 
 
 def inspect_package(path, expected_sha, *, kernel_sha=STOCK_KERNEL_SHA256):
@@ -71,6 +83,10 @@ def inspect_package(path, expected_sha, *, kernel_sha=STOCK_KERNEL_SHA256):
         package.seek(0)
         with tarfile.open(fileobj=package, mode='r:') as archive:
             check_tar_layout(archive, package)
+            tar_metadata = [
+                dict(name=m.name, mode=m.mode, uid=m.uid, gid=m.gid, uname=m.uname, gname=m.gname, mtime=m.mtime)
+                for m in archive.getmembers()
+            ]
             info = fwtool.parse_info(archive.extractfile(fwtool.INFO_NAME).read().decode())
             kernel, rootfs = fwtool.PAYLOAD
             with archive.extractfile(kernel) as source:
@@ -88,10 +104,10 @@ def inspect_package(path, expected_sha, *, kernel_sha=STOCK_KERNEL_SHA256):
                 raise ValueError(f'invalid SquashFS size: {superblock["bytes_used"]} used, '
                                  f'{rootfs_size} archived, {STOCK_ROOTFS_SIZE} stock limit')
             with archive.extractfile(rootfs) as source:
-                rootfs_digest = verify_rootfs(source)
+                rootfs_hashes = verify_rootfs(source)
     return dict(model=info['model'], version=info['version'], package_sha256=digest,
-                kernel_sha256=got_kernel, rootfs_sha256=rootfs_digest, rootfs_size=rootfs_size,
-                squashfs=superblock)
+                kernel_sha256=got_kernel, rootfs_size=rootfs_size, squashfs=superblock,
+                tar_metadata=tar_metadata, **rootfs_hashes)
 
 
 def main():

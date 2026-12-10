@@ -34,3 +34,19 @@ This checks the exact TAR member allowlist, headers, padding, archive terminator
 The original HWT-3 build used LLVM/LLD 22.1.8, Python 3.15.2, SquashFS 4.7.5 and Unicorn 2.1.4. The host workflow probes a different LLVM major. Reproducing the original build requires the original toolchain and the sources, hashes and environment in the retained receipt. The build pins stock V2.3 in `tools/build.py`, Source Han Sans and Inter in `tools/mod_font.py`, and hostap and Debian headers in `tools/mod_wpa.py`. The main project's doctor checks those inputs locally. Full builds also need `llvm-objcopy`, `llvm-readelf`, the SquashFS tools and FFmpeg for the boot-logo tests.
 
 The host guard test runs the HWT-3 Crash Guard logic against a temporary filesystem. It covers both Kill Switch paths, boot marker clearing, fallback after a failed boot, and failures writing the note or arming the timer. After integration-owner coordination, the existing `home` section can verify the stock hook and the compiled MIPS behavior under Unicorn with the built tree. Hardware still needs device validation. Keep the private package, build tree and inputs in the integration environment.
+
+## Private PERF build
+
+Run in an isolated worktree with the environment and inputs from the original HWT-3 receipt, after coordinating the build window with the integration owner. The public workflow has no private runner, inputs or build trigger. The existing local build, check, restore and release commands are covered in [the build workflow](workflow.md).
+
+```sh
+uv sync --locked --python 3.15.2
+uv run --locked python -I tools/ci_private.py --preflight
+pgrep -f '[t]ools/check.py --dev'
+make dev FRESH=1 PERF=1 JOBS=5
+uv run --locked python -I tools/ci_private.py --build latest --reference /private/HWT-3/update.bin
+```
+
+Wait for any active dev run before starting the build. Preflight checks the required HWT-3 versions and runs the existing doctor. The comparison requires a complete PERF receipt matching the checkout, tested tree and package, plus the original HWT-3 package pinned in issue #5. It reports the candidate and reference SHA-256, TAR metadata, the decoded SquashFS inventory fingerprint (including permissions, owners, timestamps and link targets), the decoded regular-file stream fingerprint, and digests for `demo`, `hciplayer` and the payload ELF. The rootfs inventory and stream are order-sensitive. Run `fwtool.py diff` on both verified packages in the private environment to investigate individual changed entries.
+
+A fresh dev tag changes the manifest and the built About version. A different package or rootfs hash alone cannot identify the cause. Treat any differences beyond the verified tag-bearing fields as requiring review. The evidence report includes setup, regression and package timings. Compare performance with the original receipt on a comparable host. Peak memory and physical behavior require separate measurements. Publish only reviewed, sanitized summaries and hashes.

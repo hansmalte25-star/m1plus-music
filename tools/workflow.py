@@ -183,7 +183,7 @@ def validate_tree(tree, current=True):
     return m
 
 
-def tested_package(directory):
+def tested_package(directory, *, require_perf=False):
     from check import ALL_TESTS, complete_tests
     directory = build_dir(str(directory)); m = validate_tree(directory / 'tree', current=False)
     r = read(directory / 'results.json'); package = directory / 'update.bin'
@@ -193,6 +193,8 @@ def tested_package(directory):
             or r.get('expected') != ALL_TESTS \
             or not complete_tests(ALL_TESTS, r.get('tests', [])):
         raise SystemExit('no matching complete passing test receipt; run make dev')
+    if require_perf and r.get('perf') is not True:
+        raise SystemExit('no matching PERF=1 test receipt; run make dev PERF=1')
     return package, m
 
 

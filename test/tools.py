@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import fwtool, check   # noqa: E402
-import workflow, buildcache, autotime, ci_validate, doctor, verify_firmware
+import workflow, buildcache, autotime, ci_private, ci_validate, doctor, verify_firmware
 import build
 
 DEV = build.PKG_PREFIX + 'z'   # the dev head, from the one source: tools/build.py
@@ -25,12 +25,12 @@ def expect(name, cond):
     else: fail += 1; print(f'FAIL {name}')
 
 
-def make(path, manifest=None, files=None, extra=(), model='Shanling M1 Plus', dup=None, drop=(), pax=False):
+def make(path, manifest=None, files=None, extra=(), model='Shanling M1 Plus', dup=None, drop=(), pax=False, version='V9.9x'):
     """A synthetic update tar. files: payload name -> bytes; manifest: list of lines (default: correct)."""
     files = {'recovery-update/xImage': b'kernel', 'recovery-update/rootfs.squashfs': b'rootfs'} if files is None else files
     if manifest is None:
         manifest = [f'{hashlib.md5(d).hexdigest()}  {n}' for n, d in files.items()]
-    info = '\n'.join([model, 'V9.9x'] + manifest) + '\n'
+    info = '\n'.join([model, version] + manifest) + '\n'
     with tarfile.open(path, 'w') as t:
         def add(name, data, typ=tarfile.REGTYPE):
             ti = tarfile.TarInfo(name); ti.type = typ; ti.size = len(data) if typ == tarfile.REGTYPE else 0
@@ -60,7 +60,7 @@ def firmware_package_tests():
         files = {kernel: b'kernel', rootfs: superblock}
         make(package, files=files)
         digest = workflow.sha(package)
-        with patch.object(verify_firmware, 'verify_rootfs', return_value='decoded-fixture'):
+        with patch.object(verify_firmware, 'verify_rootfs', return_value={'rootfs_sha256': 'fixture'}):
             report = verify_firmware.inspect_package(package, digest, kernel_sha=kernel_sha)
         expect('synthetic package layout and digests reported',
                report['package_sha256'] == digest and report['kernel_sha256'] == kernel_sha
@@ -116,6 +116,13 @@ def firmware_decode_tests():
         report = verify_firmware.inspect_package(package, workflow.sha(package), kernel_sha=kernel_sha)
         expect('real LZO rootfs decoded and hashed',
                report['rootfs_sha256'] == hashlib.sha256(image).hexdigest())
+        expect('decoded rootfs file data fingerprint is independent of compression',
+               report['rootfs_file_stream_sha256'] == hashlib.sha256(b'check').hexdigest())
+        make(package, files={kernel: b'kernel', rootfs: image}, version='V9.9y')
+        retagged = verify_firmware.inspect_package(package, workflow.sha(package), kernel_sha=kernel_sha)
+        differences = {field for field, equal in ci_private.compare(retagged, report).items() if not equal}
+        expect('manifest-only retag preserves rootfs data and metadata',
+               differences == {'package_sha256_equal', 'version_equal'})
 
         # A valid-looking superblock, but its inode table points past the image.
         bad_image = image[:64] + struct.pack('<Q', len(image) + 1) + image[72:]
@@ -226,6 +233,9 @@ def workflow_tests():
         workflow.write(Path(td) / 'results.json', r)
         with patch.object(check, 'ALL_TESTS', ['tools']):
             expect('matching test receipt selects exact package', workflow.tested_package(td)[0] == package.resolve())
+            expect('quick receipt cannot attest PERF validation', refused(lambda: workflow.tested_package(td, require_perf=True)))
+            workflow.write(Path(td) / 'results.json', r | {'perf': True})
+            expect('complete PERF receipt selects exact package', workflow.tested_package(td, require_perf=True)[0] == package.resolve())
             workflow.write(Path(td) / 'results.json', r | {'tests': r['tests'] * 2})
             expect('duplicate receipt result rejected', refused(lambda: workflow.tested_package(td)))
             workflow.write(Path(td) / 'results.json', r)
@@ -302,6 +312,24 @@ def host_status_tests():
             expect(f'host required {status} status and exit',
                    failed == (not passed) and data['passed'] is passed and data['scope'] == 'host'
                    and data['checks'][-1]['status'] == status)
+
+
+def private_version_tests():
+    environment = {tool: f'{tool} version {version}' for tool, version in ci_private.VERSIONS.items()}
+    environment['requirements'] = {'unicorn': '2.1.4'}
+    try:
+        ci_private.check_versions(environment)
+    except ValueError:
+        expect('private preflight accepts exact versions', False)
+    else:
+        expect('private preflight accepts exact versions', True)
+    for tool, version in ci_private.VERSIONS.items():
+        try:
+            ci_private.check_versions(environment | {tool: f'version {version}0'})
+        except ValueError:
+            expect(f'private preflight rejects different {tool}', True)
+        else:
+            expect(f'private preflight rejects different {tool}', False)
 
 
 def icon_fetch_tests():
@@ -427,6 +455,7 @@ def main():
     icon_fetch_tests()
     workflow_tests()
     host_status_tests()
+    private_version_tests()
     firmware_package_tests()
     print(f'{ok} passed, {fail} failed')
     sys.exit(1 if fail else 0)
