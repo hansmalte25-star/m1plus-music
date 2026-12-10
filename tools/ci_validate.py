@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST_TESTS = ('tools', 'docs', 'cdefs', 'consts', 'coverflow', *check.MATTE_HOST)
 PRIVATE_CHECKS = {
     'full-firmware-build': 'Needs integration-owner coordination and pinned private inputs',
-    'crash-guard-and-kill-switch': 'Needs a built tree for test/pod/home.py',
+    'crash-guard-and-kill-switch-mips': 'Needs a built tree for test/pod/home.py',
     'stock-kernel-and-package': 'Needs the actual private package',
     'stock-and-built-tree-regressions': 'Need the proprietary stock and built trees',
     'hardware': 'Needs a physical Shanling M1 Plus',
@@ -77,6 +77,7 @@ def plan():
            and name != 'matte_assets' else ()) for name in HOST_TESTS),
         ('daily-mix-custom', python + [str(ROOT / 'test/daily_mix_custom.py')], ('cc', clang)),
         ('extra-custom', python + [str(ROOT / 'test/extra_custom.py')], ('cc',)),
+        ('home-guard-host', python + [str(ROOT / 'test/home_guard_host.py')], ('cc',)),
     ]
 
 
