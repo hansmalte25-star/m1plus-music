@@ -2,7 +2,6 @@ name: Firmware host validation
 
 on:
   pull_request:
-    branches: [hwt-3]
 
 permissions:
   contents: read
@@ -57,4 +56,4 @@ jobs:
             out/ci/results.json
             out/ci/*.log
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: error

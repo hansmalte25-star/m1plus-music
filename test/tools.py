@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import fwtool, check   # noqa: E402
-import workflow, buildcache, autotime, verify_firmware
+import workflow, buildcache, autotime, ci_validate, verify_firmware
 import build
 
 DEV = build.PKG_PREFIX + 'z'   # the dev head, from the one source: tools/build.py
@@ -111,6 +111,9 @@ def workflow_tests():
                expected=check.ALL_TESTS, tests=tests) == 0 and len(golden.read_text().splitlines()) == 2)
         crashed = [{'test': 'tools', 'rc': -signal.SIGILL, 'counts': None, 'secs': 0, 'log': ''}]
         expect('native crash without assertion output fails', gate(expected=['tools'], tests=crashed) == 1)
+        duplicate = crashed + [{'test': 'tools', 'rc': 0, 'counts': None, 'secs': 0, 'log': ''}]
+        expect('duplicate result cannot mask a failed task', gate(expected=['tools'], tests=duplicate) == 1)
+        expect('receipt requires exact task inventory', not check.complete_tests(['docs'], tests=duplicate))
 
     for args in (['--update', '--no-tests'], ['--update', '--only', 'release'], ['--dev', '--test', 'tools']):
         r = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'tools/check.py'), *args], capture_output=True)
@@ -180,6 +183,9 @@ def workflow_tests():
         workflow.write(Path(td) / 'results.json', r)
         with patch.object(check, 'ALL_TESTS', ['tools']):
             expect('matching test receipt selects exact package', workflow.tested_package(td)[0] == package.resolve())
+            workflow.write(Path(td) / 'results.json', r | {'tests': r['tests'] * 2})
+            expect('duplicate receipt result rejected', refused(lambda: workflow.tested_package(td)))
+            workflow.write(Path(td) / 'results.json', r)
             package.write_bytes(b'tampered')
             expect('modified package rejected', refused(lambda: workflow.tested_package(td)))
             package.write_bytes(b'package'); r['tests'] = []; workflow.write(Path(td) / 'results.json', r)
@@ -231,6 +237,28 @@ def workflow_tests():
         expect('identical screenshot deduplicated', not pull_shots.import_shot(bmp, out))
         Image.new('RGB', (1, 1), 'blue').save(bmp)
         expect('reused screenshot number preserves both images', pull_shots.import_shot(bmp, out) and len(list(out.glob('*.png'))) == 2)
+
+
+def host_status_tests():
+    cases = (
+        ('passed', (), 0, (), True),
+        ('failed', (), 1, (), False),
+        ('skipped', (), 0, ('fixture',), False),
+        ('unavailable', ('m1plus-fixture-nonexistent-command',), 0, (), False),
+    )
+    with tempfile.TemporaryDirectory() as td, contextlib.redirect_stdout(io.StringIO()):
+        report = Path(td)
+        for status, dependencies, rc, skip, passed in cases:
+            tasks = [('fixture', ['fixture'], dependencies)]
+            with patch.object(ci_validate, 'plan', return_value=tasks), \
+                    patch.object(workflow, 'run_logged', return_value=(rc, '')), \
+                    patch.object(workflow, 'environment', return_value={}), \
+                    patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': ''}):
+                failed = ci_validate.run(report, skip)
+            data = workflow.read(report / 'results.json')
+            expect(f'host required {status} status and exit',
+                   failed == (not passed) and data['passed'] is passed and data['scope'] == 'host'
+                   and data['checks'][-1]['status'] == status)
 
 
 def icon_fetch_tests():
@@ -355,6 +383,7 @@ def main():
         expect(f'autotime refuses a changed byte at {a:#x} and writes nothing', refused and bytes(img) == before)
     icon_fetch_tests()
     workflow_tests()
+    host_status_tests()
     firmware_package_tests()
     print(f'{ok} passed, {fail} failed')
     sys.exit(1 if fail else 0)

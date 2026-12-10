@@ -45,7 +45,12 @@ def counts(text):
     return tuple(map(int, m[-1])) if m else None
 
 
-def test_ok(t): return t['rc'] == 0 and (t['counts'] is None or t['counts'][1] == 0)
+def test_ok(t):
+    rc, result = t['rc'], t['counts']
+    return type(rc) is int and rc == 0 and (result is None or (
+        isinstance(result, (list, tuple)) and len(result) == 2
+        and type(result[0]) is int and result[0] >= 0
+        and type(result[1]) is int and result[1] == 0))
 def outcome(bad, changed, update): return bad or (changed and not update), update and not bad
 def perf_enabled(a): return a.perf or not (a.tests_only or a.dev)   # goldens need the cost checks; a dev receipt gets them at integration
 def timing_file(perf): return CACHE / ('test-times.json' if perf else 'test-times-quick.json')
@@ -121,11 +126,22 @@ def expected_results(names, tests):
     return [found.get(n, {'test': n, 'rc': 125, 'counts': None, 'log': 'required test did not run',
                           'secs': 0, 'logfile': '(no log)', 'cmd': []}) for n in names]
 
+def complete_tests(names, tests):
+    """Require one passing result for each requested check and reject extra rows."""
+    try:
+        return sorted(t['test'] for t in tests) == sorted(names) and all(test_ok(t) for t in tests)
+    except (KeyError, IndexError, TypeError):
+        return False
+
 
 def finish(a, sel, skipped, golden, builds, tests, t0, reused=False, key=None):
     """Single gate for integration, tests-only and dev receipts; never bless missing work."""
+    bad = bool(skipped) or not complete_tests(a.expected, tests)
+    reported = {t['test'] for t in tests}
+    if len(reported) != len(tests) or reported.difference(a.expected):
+        print('ERROR: duplicate or unexpected test results')
     tests = expected_results(a.expected, tests)
-    bad = bool(skipped); changed = False; rows = []
+    changed = False; rows = []
     for n in sel:
         if n in skipped: print(f'{n}: BLOCKED {skipped[n]}'); continue
         r = builds.get(n)
@@ -211,7 +227,7 @@ def main():
                                  'The sandbox may prohibit native JIT execution. Run make doctor in a permitted native environment.\n' + log[-1500:])
         last = workflow.read(LAST)
         if a.update and last.get('key') == key and last.get('expected') == ALL_TESTS \
-                and set(last.get('builds', {})) == set(TARGETS) and all(test_ok(t) for t in last.get('tests', [])) \
+                and set(last.get('builds', {})) == set(TARGETS) and complete_tests(ALL_TESTS, last.get('tests', [])) \
                 and all(Path(r['package']).is_file() and workflow.sha(r['package']) == r['sha'] for r in last['builds'].values()):
             print('reusing complete validated integration artifacts')
             return finish(a, sel, {}, golden, last['builds'], last['tests'], start, reused=True, key=key)
@@ -262,7 +278,7 @@ def main():
             print(f'tests ready ({timings["tests"]:.1f}s); slowest: ' +
                   ', '.join(f'{t["test"].removeprefix("patch:")} {t["secs"]:.1f}s' for t in slowest), flush=True)
         workflow.write(times_path, {n: s for n, s in {**times, **{t['test']: t['secs'] for t in tests}}.items() if n in ALL_TESTS})   # names no longer run are dropped
-        tests_passed = len(tests) == len(names) and all(test_ok(t) for t in tests)
+        tests_passed = complete_tests(names, tests)
         if (workflow.build_key() if a.tests_only else workflow.input_key()) != key: tests_passed = False
         if tests_passed and (a.dev or 'release' in sel):
             timings['package'] = run_build([*flags, '--pack-only'], logs / 'package.log', env)

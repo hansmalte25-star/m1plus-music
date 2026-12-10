@@ -68,8 +68,9 @@ def plan():
     python = [sys.executable, '-I']
     native = python + [__file__, '--probe']
     clang = llvm_path('clang')
+    ruff = str(Path(sys.executable).with_name('ruff'))
     return [
-        ('lint', [str(Path(sys.executable).with_name('ruff')), 'check'], ()),
+        ('lint', [ruff, 'check'], (ruff,)),
         ('llvm-lld-mips', native + ['llvm'], (clang, llvm_path('ld.lld'), llvm_path('llvm-readelf'))),
         ('unicorn-mips', python + [str(ROOT / 'tools/doctor.py'), '--emulator'], ()),
         ('squashfs-lzo', native + ['squashfs'], ('mksquashfs', 'unsquashfs')),
@@ -85,7 +86,10 @@ def run(report, skip):
     started = time.monotonic()
     report.mkdir(parents=True, exist_ok=True)
     tasks = plan()
-    unknown = set(skip) - {name for name, _, _ in tasks}
+    names = {name for name, _, _ in tasks}
+    if not tasks or len(names) != len(tasks) or names.intersection(PRIVATE_CHECKS):
+        raise SystemExit('Host check plan must contain distinct required checks')
+    unknown = set(skip) - names
     if unknown:
         raise SystemExit(f'Unknown checks to skip: {", ".join(sorted(unknown))}')
     results = [dict(name=name, status='unavailable', reason=reason, required=False)
@@ -114,7 +118,9 @@ def run(report, skip):
     totals = {status: sum(r['status'] == status for r in results)
               for status in ('passed', 'failed', 'skipped', 'unavailable')}
     commit, tree = subprocess.check_output(['git', 'rev-parse', 'HEAD', 'HEAD^{tree}'], text=True).splitlines()
+    passed = all(r['status'] == 'passed' for r in results if r['required'])
     workflow.write(report / 'results.json', dict(
+        scope='host', passed=passed,
         git_commit=commit, git_tree=tree,
         source=workflow.source_key(), lock_sha256=workflow.sha(ROOT / 'uv.lock'),
         environment=workflow.environment(), seconds=round(time.monotonic() - started, 3),
@@ -128,7 +134,7 @@ def run(report, skip):
         with Path(summary_path).open('a') as output:
             output.write('\n'.join(summary) + '\n')
     print(totals)
-    return any(r['required'] and r['status'] in ('failed', 'unavailable') for r in results)
+    return not passed
 
 
 def main():

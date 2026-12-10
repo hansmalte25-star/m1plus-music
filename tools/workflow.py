@@ -184,14 +184,14 @@ def validate_tree(tree, current=True):
 
 
 def tested_package(directory):
-    from check import ALL_TESTS, expected_results, test_ok
+    from check import ALL_TESTS, complete_tests
     directory = build_dir(str(directory)); m = validate_tree(directory / 'tree', current=False)
     r = read(directory / 'results.json'); package = directory / 'update.bin'
     if not package.is_file() or m.get('package_sha256') != sha(package): raise SystemExit('package differs from the build manifest')
     if r.get('passed') is not True or r.get('inputs') != m['inputs'] or r.get('tree') != m['tree'] \
             or r.get('package_sha256') != m['package_sha256'] or r.get('scope') != 'full' \
-            or set(r.get('expected', [])) != set(ALL_TESTS) \
-            or not all(test_ok(t) for t in expected_results(ALL_TESTS, r.get('tests', []))):
+            or r.get('expected') != ALL_TESTS \
+            or not complete_tests(ALL_TESTS, r.get('tests', [])):
         raise SystemExit('no matching complete passing test receipt; run make dev')
     return package, m
 
