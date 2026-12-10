@@ -145,9 +145,9 @@ Precedent: `tools/mod_bluealsa.py` (call-site hooks and a C payload in `bluealsa
 
 ## Collateral to expect
 
+- [CI host checks](ci-validation.md) require no stock inputs.
 - A page with a glass navbar capsule: set `m.nav_asset` to its built `ui/*.bin` in the page's test
   machine (precedent `test/pod/radio.py` `page_machine`).
 - A new top-level icon PNG prefix goes into `NEW_IMAGES` in `test/pod/navbars.py`.
-- A change to what stock `ui/*.bin` contains changes `test/navbars-stock.sha256`; regenerate it
-  only when intended.
+- Regenerate `test/navbars-stock.sha256` for intentional stock UI changes.
 - User-visible changes update `docs/guide.md` and the other user guides.
