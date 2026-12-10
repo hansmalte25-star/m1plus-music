@@ -36,9 +36,18 @@ def native_probe(probe):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         if probe == 'squashfs':
-            if not doctor.squashfs_metadata(root):
-                raise SystemExit('SquashFS did not preserve nested file mode and ownership')
-            print('SquashFS LZO nested metadata: OK')
+            digests = []
+            for workers in (1, 2):
+                fixture = root / str(workers)
+                try:
+                    if not doctor.squashfs_metadata(fixture, processors=workers):
+                        raise SystemExit('SquashFS did not preserve nested file mode and ownership')
+                except subprocess.CalledProcessError as error:
+                    raise SystemExit(f'SquashFS exited {error.returncode}: {error.stderr!r}') from error
+                digests.append(workflow.sha(fixture / 'probe.sqfs'))
+            if digests[0] != digests[1]:
+                raise SystemExit(f'SquashFS fixture SHA-256 differs across worker counts: {digests}')
+            print(f'SquashFS LZO nested metadata and 1/2 worker SHA-256: OK ({digests[0]})')
             return
 
         obj = root / 'probe.o'
@@ -103,7 +112,9 @@ def run(report, skip):
 
     totals = {status: sum(r['status'] == status for r in results)
               for status in ('passed', 'failed', 'skipped', 'unavailable')}
+    commit, tree = subprocess.check_output(['git', 'rev-parse', 'HEAD', 'HEAD^{tree}'], text=True).splitlines()
     workflow.write(report / 'results.json', dict(
+        git_commit=commit, git_tree=tree,
         source=workflow.source_key(), lock_sha256=workflow.sha(ROOT / 'uv.lock'),
         environment=workflow.environment(), seconds=round(time.monotonic() - started, 3),
         totals=totals, checks=results,

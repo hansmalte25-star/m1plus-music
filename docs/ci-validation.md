@@ -7,3 +7,30 @@ HWT-3 starts at `d44029d2c7326ad06134f2378ba2bbe0e063ef26`. The [recovery eviden
 GitHub lists 14 failed [historical workflow runs](https://github.com/hansmalte25-star/m1plus-music/actions/workflows/custom-firmware.yml) on `custom-firmware`. All 14 current job records say `cancelled` and contain no failed or cancelled step. The log for the latest job could not be retrieved. This evidence does not establish a compiler, dependency or regression failure, or the cause of the cancellations.
 
 The [CI optimization draft](https://github.com/hansmalte25-star/m1plus-music/pull/3) adds uv caching and a manual full-build worker benchmark. The lockfile-keyed dependency-cache idea applies to the host checks. A full-build worker benchmark requires compatible tooling, pinned private inputs and agreement with the integration owner.
+
+## Host workflow
+
+The PR workflow runs on Ubuntu 24.04 for changes targeting `hwt-3`. A new run cancels an older run of the same PR. The workflow pins Action revisions, uv 0.13.9, CPython 3.15.2 and the SHA-256 of the SquashFS 4.7.5 source archive. It caches the uv download/build cache using the platform and dependency configuration. `uv sync --locked` uses the hashes in `uv.lock`. LLVM and LLD use Ubuntu's versioned 18 packages, whose patch versions follow the runner's signed package repository. The native smoke checks compile and link a little-endian MIPS ELF, run MIPS code under Unicorn 2.1.4 and verify that LZO packaging preserves nested permissions and ownership. The SquashFS probe compares SHA-256 at one and two workers with fixed input times.
+
+The report records the checked-out Git commit and tree, local source fingerprint, lockfile SHA-256, tool versions, elapsed times, and the assertion counts supplied by the existing tests. `passed` and `failed` describe invoked tests. `skipped` marks explicit local exclusions. `unavailable` marks missing prerequisites, with a failing suite exit when a required host check lacks its tools. An Actions runner or setup failure can prevent the suite from producing a report. Actions retains the public host logs and JSON for seven days.
+
+Run the same suite locally with a locked environment, a host C compiler, LLVM/LLD and SquashFS on the path. Set `LLVM_BIN` and `LLD_BIN` to the native tool directories so the report records them.
+
+```sh
+uv sync --locked --python 3.15.2
+uv run --locked python -I tools/ci_validate.py --report out/ci
+```
+
+## Private package verification
+
+Verify an existing package using its independently trusted SHA-256.
+
+```sh
+uv run --locked python -I tools/verify_firmware.py /private/update.bin --sha256 <receipt-sha256>
+```
+
+This reads the package in place and checks the exact tar member allowlist, model and manifest, embedded MD5s, the stock V2.3 system kernel SHA-256, and the expected SquashFS layout and stock size limit. The tar allowlist excludes bootloader and recovery-kernel images. The layout check reads the SquashFS superblock. The pinned package SHA-256 verifies the remaining bytes against the trusted receipt.
+
+The original HWT-3 build used LLVM/LLD 22.1.8, Python 3.15.2, SquashFS 4.7.5 and Unicorn 2.1.4. The host workflow probes a different LLVM major. Reproducing the original build requires the original toolchain and the sources, hashes and environment in the retained receipt. The build pins stock V2.3 in `tools/build.py`, Source Han Sans and Inter in `tools/mod_font.py`, and hostap and Debian headers in `tools/mod_wpa.py`. The main project's doctor checks those inputs locally. Full builds also need `llvm-objcopy`, `llvm-readelf`, the SquashFS tools and FFmpeg for the boot-logo tests.
+
+After integration-owner coordination, the existing `home` section can verify Crash Guard and the SD and flash Kill Switch under Unicorn with the built tree. Hardware still needs device validation. Keep the private package, build tree and inputs in the integration environment.

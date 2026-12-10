@@ -18,7 +18,7 @@ def emulator():
     print('Unicorn MIPS execution: OK')
 
 
-def squashfs_metadata(directory):
+def squashfs_metadata(directory, processors=2):
     """Exercise the nested M records used by fwtool before the full test run."""
     root = directory / 'files'
     (root / 'nested').mkdir(parents=True)
@@ -27,10 +27,11 @@ def squashfs_metadata(directory):
     pseudo.write_text('nested M 1000 755 0 0\nnested/file M 1000 640 33 33\n')
     image = directory / 'probe.sqfs'
     subprocess.run(['mksquashfs', str(root), str(image), '-noappend', '-no-xattrs', '-no-progress',
-                    '-all-root', '-pseudo-override', '-comp', 'lzo', '-pf', str(pseudo)],
+                    '-all-root', '-pseudo-override', '-comp', 'lzo', '-pf', str(pseudo),
+                    '-processors', str(processors), '-mkfs-time', '1000', '-all-time', '1000'],
                    capture_output=True, check=True, timeout=15)
-    listing = subprocess.run(['unsquashfs', '-lln', '-d', '', str(image)], capture_output=True,
-                             text=True, check=True, timeout=10)
+    listing = subprocess.run(['unsquashfs', '-lln', '-processors', '1', '-d', '', str(image)],
+                             capture_output=True, text=True, check=True, timeout=10)
     return any(fields[:2] == ['-rw-r-----', '33/33'] and fields[-1] == '/nested/file'
                for fields in (line.split() for line in listing.stdout.splitlines()))
 

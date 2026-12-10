@@ -4,14 +4,14 @@ update files and check.py's pass/fail/--update decisions.
 
   uv run python -I test/tools.py
 """
-import argparse, contextlib, hashlib, io, os, shutil, signal, subprocess, sys, tarfile, tempfile, threading, time
+import argparse, contextlib, hashlib, io, os, shutil, signal, struct, subprocess, sys, tarfile, tempfile, threading, time
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import fwtool, check   # noqa: E402
-import workflow, buildcache, autotime
+import workflow, buildcache, autotime, verify_firmware
 import build
 
 DEV = build.PKG_PREFIX + 'z'   # the dev head, from the one source: tools/build.py
@@ -47,6 +47,44 @@ def problems(**kw):
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, 'u.bin'); make(p, **kw)
         return fwtool.verify_package(p)[0]
+
+
+def firmware_package_tests():
+    kernel, rootfs = fwtool.PAYLOAD
+    kernel_sha = hashlib.sha256(b'kernel').hexdigest()
+    superblock = struct.pack('<4sIIIIHHHHHHQQQQQQQQ', b'hsqs', 2, 1000, 131_072, 0,
+                             3, 17, 0, 1, 4, 0, 0, 96, 0, 0, 0, 0, 0, 0)
+    with tempfile.TemporaryDirectory() as directory:
+        package = Path(directory) / 'synthetic.bin'
+        files = {kernel: b'kernel', rootfs: superblock}
+        make(package, files=files)
+        digest = workflow.sha(package)
+        report = verify_firmware.inspect_package(package, digest, kernel_sha=kernel_sha)
+        expect('synthetic package layout and digests reported',
+               report['package_sha256'] == digest and report['kernel_sha256'] == kernel_sha
+               and report['squashfs']['compression'] == 'lzo')
+        duplicate = Path(directory) / 'duplicate.bin'
+        make(duplicate, files=files)
+        expect('repeated synthetic package has identical SHA-256', workflow.sha(duplicate) == digest)
+
+        def rejects(label, message, want=None):
+            try:
+                verify_firmware.inspect_package(package, want or workflow.sha(package), kernel_sha=kernel_sha)
+            except ValueError as error:
+                expect(label, message in str(error))
+            else:
+                expect(label, False)
+
+        rejects('wrong full SHA-256 rejected', 'package SHA-256 mismatch', want='0' * 64)
+        make(package, files={**files, kernel: b'changed kernel'})
+        rejects('rehashed changed kernel still rejected', 'system kernel SHA-256 differs from stock')
+        make(package, files={**files, rootfs: b'invalid superblock'})
+        rejects('invalid rootfs rejected even with matching checksums', 'complete SquashFS superblock')
+        make(package, files={**files, rootfs: superblock[:40] + struct.pack('<Q', 128) + superblock[48:]})
+        rejects('out-of-bounds SquashFS rejected', 'invalid SquashFS size')
+        for extra in ('bootloader', 'recovery-update/kernel2'):
+            make(package, files=files, extra=(extra,))
+            rejects(f'{extra} rejected', 'unexpected member')
 
 
 def workflow_tests():
@@ -317,6 +355,7 @@ def main():
         expect(f'autotime refuses a changed byte at {a:#x} and writes nothing', refused and bytes(img) == before)
     icon_fetch_tests()
     workflow_tests()
+    firmware_package_tests()
     print(f'{ok} passed, {fail} failed')
     sys.exit(1 if fail else 0)
 
